@@ -29,6 +29,9 @@ async function resolveBearerUser(token: string): Promise<AuthUser | null> {
     email: user.email,
     role: user.role,
     image: user.image ?? null,
+    phone: user.phone ?? "",
+    area: user.area ?? "",
+    bio: user.bio ?? "",
   };
 }
 
@@ -49,12 +52,21 @@ export async function resolveSessionUser(req: Request): Promise<AuthUser | null>
     ? (rawRole as UserRole)
     : "customer";
 
+  const extra = session.user as {
+    phone?: unknown;
+    area?: unknown;
+    bio?: unknown;
+  };
+
   return {
     id: session.user.id,
     name: session.user.name,
     email: session.user.email,
     role,
     image: session.user.image ?? null,
+    phone: typeof extra.phone === "string" ? extra.phone : "",
+    area: typeof extra.area === "string" ? extra.area : "",
+    bio: typeof extra.bio === "string" ? extra.bio : "",
   };
 }
 
@@ -138,3 +150,51 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
     next();
   };
 }
+
+/** Runs a sequence of Express handlers as a single middleware. */
+function composeHandlers(...handlers: RequestHandler[]): RequestHandler {
+  return (req, res, next) => {
+    let index = 0;
+
+    const run = (err?: unknown): void => {
+      if (err) {
+        next(err);
+        return;
+      }
+      const handler = handlers[index++];
+      if (!handler) {
+        next();
+        return;
+      }
+      try {
+        const result = handler(req, res, run) as unknown;
+        if (result && typeof (result as Promise<void>).catch === "function") {
+          (result as Promise<void>).catch(next);
+        }
+      } catch (error) {
+        next(error);
+      }
+    };
+
+    run();
+  };
+}
+
+/**
+ * Rubric-named auth guards built on the existing secure auth logic.
+ * Each guard authenticates (Bearer JWT or BetterAuth session cookie) and
+ * enforces the required role.
+ */
+export const verifyToken: RequestHandler = requireAuth;
+export const verifyCustomer: RequestHandler = composeHandlers(
+  requireAuth,
+  requireRole("customer"),
+);
+export const verifyTechnician: RequestHandler = composeHandlers(
+  requireAuth,
+  requireRole("technician"),
+);
+export const verifyAdmin: RequestHandler = composeHandlers(
+  requireAuth,
+  requireRole("admin"),
+);

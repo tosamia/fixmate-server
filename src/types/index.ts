@@ -1,5 +1,11 @@
 import type { ObjectId } from "mongodb";
-import type { JobStatus, UserRole } from "../constants/business.constants.js";
+import type {
+  JobStatus,
+  ServiceApprovalStatus,
+  ServiceCategory,
+  ServiceMode,
+  UserRole,
+} from "../constants/business.constants.js";
 
 export type { JobStatus, UserRole };
 
@@ -13,7 +19,12 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   image?: string | null;
+  phone?: string;
+  area?: string;
+  bio?: string;
 }
+
+export type { ServiceApprovalStatus, ServiceCategory, ServiceMode };
 
 /**
  * The shape stored in BetterAuth's "user" collection.
@@ -27,29 +38,38 @@ export interface AppUser {
   emailVerified: boolean;
   image?: string | null;
   role: UserRole;
+  phone?: string;
+  area?: string;
+  bio?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** services collection document (rubric-aligned fields). */
+export interface ServiceDocument {
+  _id?: ObjectId;
+  title: string;
+  category: ServiceCategory;
+  description: string;
+  image: string;
+  basePrice: number;
+  estimatedDuration: string | number;
+  serviceMode: ServiceMode;
+  serviceArea: string;
+  technicianId: string;
+  technicianName: string;
+  technicianEmail: string;
+  approvalStatus: ServiceApprovalStatus;
+  isAvailable: boolean;
+  currency: "USD";
   createdAt: Date;
   updatedAt: Date;
 }
 
 /**
- * Proposed document shapes below are implementation placeholders for planning
- * only and will be reconciled with the official assignment rubric before Phase 2.
+ * Bookings and payments document shapes remain implementation placeholders for
+ * later phases.
  */
-
-/** Proposed — services collection (approval status naming pending official rubric). */
-export interface ServiceDocument {
-  _id?: ObjectId;
-  title: string;
-  description: string;
-  category: string;
-  estimatedPrice: number;
-  images: string[];
-  technicianId: string;
-  approvalStatus: "pending" | "approved" | "rejected";
-  isAvailable: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
 
 /** Proposed — bookings collection. */
 export interface BookingDocument {

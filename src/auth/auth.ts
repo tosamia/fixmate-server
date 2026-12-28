@@ -50,6 +50,24 @@ export const auth = betterAuth({
         defaultValue: "customer",
         input: true,
       },
+      phone: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      area: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      bio: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
     },
   },
   databaseHooks: {
