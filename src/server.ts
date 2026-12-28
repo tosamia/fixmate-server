@@ -1,0 +1,62 @@
+import type { Server } from "node:http";
+import { createApp } from "./app.js";
+import { env } from "./config/env.js";
+import { closeDatabase, connectDatabase } from "./database/mongodb.js";
+
+async function bootstrap(): Promise<void> {
+  try {
+    await connectDatabase();
+    console.log(`[database] Connected to MongoDB database "${env.DB_NAME}"`);
+  } catch (error) {
+    if (env.NODE_ENV === "production") {
+      throw error;
+    }
+    console.warn(
+      "[database] Initial MongoDB connection failed. Starting server in degraded mode; /api/health will report database: disconnected.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+
+  const app = createApp();
+  const server: Server = app.listen(env.PORT, () => {
+    console.log(
+      `[server] FixMate API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`,
+    );
+  });
+
+  const shutdown = (signal: string): void => {
+    console.log(`[server] Received ${signal}. Shutting down gracefully...`);
+
+    const forceExit = setTimeout(() => {
+      console.error("[server] Graceful shutdown timed out. Forcing exit.");
+      process.exit(1);
+    }, 10000);
+    forceExit.unref();
+
+    server.close(async () => {
+      try {
+        await closeDatabase();
+      } finally {
+        clearTimeout(forceExit);
+        process.exit(0);
+      }
+    });
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+  process.on("unhandledRejection", (reason) => {
+    console.error("[unhandledRejection]", reason);
+  });
+
+  process.on("uncaughtException", (error) => {
+    console.error("[uncaughtException]", error);
+    shutdown("uncaughtException");
+  });
+}
+
+bootstrap().catch((error) => {
+  console.error("[server] Fatal startup error:", error);
+  process.exit(1);
+});
