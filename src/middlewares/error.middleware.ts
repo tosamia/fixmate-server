@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from "express";
-import { JsonWebTokenError, TokenExpiredError } from "jsonwebtoken";
+import jwt from "jsonwebtoken";
 import { MongoServerError } from "mongodb";
 import { ZodError } from "zod";
 import { env } from "../config/env.js";
@@ -34,11 +34,13 @@ export const errorMiddleware: ErrorRequestHandler = (
     return;
   }
 
-  if (err instanceof TokenExpiredError || err instanceof JsonWebTokenError) {
+  if (err instanceof jwt.TokenExpiredError || err instanceof jwt.JsonWebTokenError) {
     const body: ErrorResponseBody = {
       success: false,
       message:
-        err instanceof TokenExpiredError ? "Token has expired" : "Invalid token",
+        err instanceof jwt.TokenExpiredError
+          ? "Token has expired"
+          : "Invalid token",
       code: "UNAUTHORIZED",
     };
     res.status(401).json(body);
