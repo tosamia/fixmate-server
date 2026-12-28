@@ -4,6 +4,16 @@
 export const USER_ROLES = ["customer", "technician", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+/** Roles a visitor may pick during self-registration (admin is never self-assigned). */
+export const SELF_ASSIGNABLE_ROLES = ["customer", "technician"] as const;
+
+export function isUserRole(value: unknown): value is UserRole {
+  return (
+    typeof value === "string" &&
+    (USER_ROLES as readonly string[]).includes(value)
+  );
+}
+
 /**
  * Confirmed job status values and pipeline:
  * requested -> accepted -> in-progress -> completed

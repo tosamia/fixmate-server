@@ -4,9 +4,21 @@ import type { JobStatus, UserRole } from "../constants/business.constants.js";
 export type { JobStatus, UserRole };
 
 /**
+ * Shape exposed to API handlers for the authenticated user.
+ * Backed by BetterAuth's "user" collection (never a separate "users" collection).
+ */
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  image?: string | null;
+}
+
+/**
  * The shape stored in BetterAuth's "user" collection.
  * We never define or query a separate "users" collection.
- * Proposed extension: `role` additional field configured during Phase 2 auth setup.
+ * `role` is configured as a BetterAuth additional field (default "customer").
  */
 export interface AppUser {
   _id: ObjectId | string;
