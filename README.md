@@ -42,22 +42,46 @@ Copy `.env.example` to `.env` locally (never commit `.env`). All variables are v
 ## Folder Structure
 
 - `src/config/` — validated env config and lazy Stripe factory
-- `src/auth/` — BetterAuth server instance with MongoDB adapter (auth route mounting deferred to auth phase)
+- `src/auth/` — BetterAuth server instance with MongoDB adapter, `role` additional field, sign-up role guard
 - `src/database/` — shared `MongoClient` lifecycle, health ping, `APP_COLLECTIONS` registry
 - `src/modules/` — domain modules (`services`, `bookings`, `payments`, `users`) — business endpoints deferred to later phases
-- `src/routes/` — API route aggregator mounted at `/api`
-- `src/controllers/` — HTTP handlers (currently `health.controller.ts`)
-- `src/services/` — business/health services
-- `src/middlewares/` — error handler, 404 handler, Zod request validator
-- `src/utils/` — `ApiError`, response formatter, `asyncHandler`
-- `src/types/` — shared domain types
-- `src/validation/` — reusable Zod schemas
+- `src/routes/` — API route aggregator mounted at `/api`, plus JWT issuance route
+- `src/controllers/` — HTTP handlers (`health`, `auth`, `user`)
+- `src/services/` — business services (`health`, `user`)
+- `src/middlewares/` — auth (`requireAuth`, `requireSession`, `requireRole`), error handler, 404 handler, Zod request validator
+- `src/utils/` — `ApiError`, response formatter, `asyncHandler`, JWT sign/verify helpers
+- `src/types/` — shared domain types (+ Express `req.user` augmentation)
+- `src/validation/` — reusable Zod schemas (common, user)
 - `src/constants/` — confirmed roles, job status pipeline, payment rule
 
-## Endpoints (Phase 1)
+## Endpoints (Phase 2)
 
+### BetterAuth (mounted before `express.json()` at `/api/auth/{*splat}`)
+- `POST /api/auth/sign-up/email` — register with `{ name, email, password, role? }`; role is limited to `customer` (default) or `technician`
+- `POST /api/auth/sign-in/email` — sign in and set the session cookie
+- `POST /api/auth/sign-out` — clear the session
+- `GET /api/auth/get-session` — current BetterAuth session
+
+### JWT
+- `POST /api/auth/token` — requires a valid BetterAuth session cookie; returns `{ token, tokenType: "Bearer", expiresIn: "7d", user }`
+
+### Protected API routes (cookie session OR `Authorization: Bearer <jwt>`)
+- `GET /api/users/me` — any authenticated user
+- `GET /api/users?page=&limit=&role=&search=` — admin only
+- `PATCH /api/users/:id/role` — admin only, body `{ role: "customer" | "technician" | "admin" }` (admins cannot demote themselves)
+
+### Public
 - `GET /api/health` — returns `{ success: true, message, data: { status: "ok", database: "connected" | "disconnected", ... } }`
 - Unknown routes return standardized JSON `404`.
+
+Auth errors: `401 UNAUTHORIZED` (missing/invalid JWT or session), `403 FORBIDDEN` (role not allowed), `400 VALIDATION_ERROR` (invalid body/query/params).
+
+## Authorization Model
+
+- Roles: `customer` (default), `technician`, `admin`.
+- Public registration can self-assign only `customer` or `technician`; `admin` elevation is done by an existing admin via `PATCH /api/users/:id/role`.
+- `requireAuth` accepts either a BetterAuth session cookie or a Bearer JWT. Bearer tokens are verified with `JWT_SECRET` (issuer `fixmate-server`, audience `fixmate-client`) and the user is re-loaded from the `user` collection on every request so role changes take effect immediately.
+- `requireRole(...roles)` enforces role-based access after `requireAuth`.
 
 ## Database Collections Rule
 
