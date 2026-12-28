@@ -2,7 +2,7 @@
   "name": "fixmate-server",
   "version": "0.1.0",
   "private": true,
-  "description": "FixMate API server — Smart Device & Home Appliance Repair Service Platform",
+  "description": "FixMate API server - Smart Device & Home Appliance Repair Service Platform",
   "main": "dist/server.js",
   "type": "module",
   "engines": {
