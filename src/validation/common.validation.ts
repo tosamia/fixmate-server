@@ -1,7 +1,5 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { JOB_STATUS_VALUES } from "../constants/business.constants.js";
-
 export const objectIdSchema = z
   .string()
   .refine(
@@ -16,6 +14,11 @@ export const paginationQuerySchema = z.object({
 
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 
-export const jobStatusSchema = z.enum(
-  JOB_STATUS_VALUES as [string, ...string[]],
-);
+export const jobStatusSchema = z.enum([
+  "requested",
+  "accepted",
+  "in-progress",
+  "completed",
+  "rejected",
+  "cancelled",
+]);
