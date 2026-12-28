@@ -1,0 +1,62 @@
+/**
+ * Confirmed roles from business overview.
+ */
+export const USER_ROLES = ["customer", "technician", "admin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+/**
+ * Confirmed job status values and pipeline:
+ * requested -> accepted -> in-progress -> completed
+ * Alternatives: requested -> rejected, requested -> cancelled.
+ */
+export const JOB_STATUS = {
+  REQUESTED: "requested",
+  ACCEPTED: "accepted",
+  IN_PROGRESS: "in-progress",
+  COMPLETED: "completed",
+  REJECTED: "rejected",
+  CANCELLED: "cancelled",
+} as const;
+
+export type JobStatus = (typeof JOB_STATUS)[keyof typeof JOB_STATUS];
+
+export const JOB_STATUS_VALUES: readonly JobStatus[] = Object.values(JOB_STATUS);
+
+export const ALLOWED_JOB_STATUS_TRANSITIONS: Readonly<
+  Record<JobStatus, readonly JobStatus[]>
+> = {
+  [JOB_STATUS.REQUESTED]: [
+    JOB_STATUS.ACCEPTED,
+    JOB_STATUS.REJECTED,
+    JOB_STATUS.CANCELLED,
+  ],
+  [JOB_STATUS.ACCEPTED]: [JOB_STATUS.IN_PROGRESS],
+  [JOB_STATUS.IN_PROGRESS]: [JOB_STATUS.COMPLETED],
+  [JOB_STATUS.COMPLETED]: [],
+  [JOB_STATUS.REJECTED]: [],
+  [JOB_STATUS.CANCELLED]: [],
+};
+
+export function isJobStatus(value: unknown): value is JobStatus {
+  return (
+    typeof value === "string" &&
+    (JOB_STATUS_VALUES as readonly string[]).includes(value)
+  );
+}
+
+export function canTransitionJobStatus(
+  current: JobStatus,
+  next: JobStatus,
+): boolean {
+  return ALLOWED_JOB_STATUS_TRANSITIONS[current].includes(next);
+}
+
+/**
+ * Confirmed payment rule: payment is allowed only for completed and unpaid bookings.
+ */
+export function isBookingPayable(input: {
+  status: JobStatus;
+  isPaid: boolean;
+}): boolean {
+  return input.status === JOB_STATUS.COMPLETED && input.isPaid === false;
+}
