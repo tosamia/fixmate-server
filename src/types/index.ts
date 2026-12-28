@@ -95,16 +95,22 @@ export interface BookingDocument {
   updatedAt: Date;
 }
 
-/** Proposed — payments collection (Stripe fields populated in payments phase). */
+/** payments collection document (currency "usd", successful payments only). */
 export interface PaymentDocument {
   _id?: ObjectId;
-  bookingId: ObjectId | string;
+  bookingId: string;
   customerId: string;
   technicianId: string;
+  serviceTitle: string;
+  customerName: string;
+  customerEmail: string;
+  technicianName: string;
+  technicianEmail: string;
   amount: number;
-  currency: string;
-  stripeSessionId?: string | null;
-  stripePaymentIntentId?: string | null;
-  status: "pending" | "succeeded" | "failed";
+  currency: "usd";
+  transactionId: string;
+  stripeSessionId: string;
+  paymentStatus: "paid";
+  paidAt: Date;
   createdAt: Date;
 }

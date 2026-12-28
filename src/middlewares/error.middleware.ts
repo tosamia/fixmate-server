@@ -47,6 +47,22 @@ export const errorMiddleware: ErrorRequestHandler = (
     return;
   }
 
+  // Body-parser payload/size errors (e.g. oversized image upload).
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "type" in err &&
+    (err as { type?: unknown }).type === "entity.too.large"
+  ) {
+    const body: ErrorResponseBody = {
+      success: false,
+      message: "Request payload is too large",
+      code: "PAYLOAD_TOO_LARGE",
+    };
+    res.status(413).json(body);
+    return;
+  }
+
   if (err instanceof MongoServerError && err.code === 11000) {
     const body: ErrorResponseBody = {
       success: false,

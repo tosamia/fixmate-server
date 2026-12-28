@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { env } from "../config/env.js";
 import {
@@ -76,6 +77,23 @@ export const auth = betterAuth({
         before: async (user) => {
           const role = normalizeSelfAssignableRole(user.role);
           return { data: { ...user, role } };
+        },
+      },
+      update: {
+        before: async (user) => {
+          // Privilege escalation guard: BetterAuth's generic update endpoints
+          // must never be able to change the `role` field. Role changes are
+          // only possible via the admin-only API after self-role checks.
+          const data = { ...(user as Record<string, unknown>) };
+          const requestedRole = data.role;
+          delete data.role;
+          if (requestedRole !== undefined) {
+            throw new APIError("FORBIDDEN", {
+              message: "Role cannot be changed through the profile endpoint",
+              code: "ROLE_CHANGE_FORBIDDEN",
+            });
+          }
+          return { data };
         },
       },
     },

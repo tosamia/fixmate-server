@@ -2,11 +2,20 @@ import type { Server } from "node:http";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { closeDatabase, connectDatabase } from "./database/mongodb.js";
+import { ensurePaymentIndexes } from "./services/payment.service.js";
 
 async function bootstrap(): Promise<void> {
   try {
     await connectDatabase();
     console.log(`[database] Connected to MongoDB database "${env.DB_NAME}"`);
+    try {
+      await ensurePaymentIndexes();
+    } catch (indexError) {
+      console.warn(
+        "[database] Could not ensure payment indexes at startup:",
+        indexError instanceof Error ? indexError.message : indexError,
+      );
+    }
   } catch (error) {
     if (env.NODE_ENV === "production") {
       throw error;

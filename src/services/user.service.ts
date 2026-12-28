@@ -71,6 +71,47 @@ export async function listUsers(params: ListUsersParams): Promise<{
   };
 }
 
+export interface UpdateUserProfileInput {
+  name?: string;
+  phone?: string;
+  area?: string;
+  bio?: string;
+  image?: string;
+}
+
+/**
+ * Updates only self-editable profile fields. Email and role are intentionally
+ * never accepted here (prevents privilege escalation).
+ */
+export async function updateUserProfile(
+  id: string,
+  input: UpdateUserProfileInput,
+): Promise<SerializedUser> {
+  const objectId = toObjectId(id);
+  if (!objectId) {
+    throw ApiError.badRequest("Invalid user id");
+  }
+
+  const setFields: Record<string, unknown> = { updatedAt: new Date() };
+  if (input.name !== undefined) setFields.name = input.name;
+  if (input.phone !== undefined) setFields.phone = input.phone;
+  if (input.area !== undefined) setFields.area = input.area;
+  if (input.bio !== undefined) setFields.bio = input.bio;
+  if (input.image !== undefined) setFields.image = input.image || null;
+
+  const updated = await usersCollection().findOneAndUpdate(
+    { _id: objectId },
+    { $set: setFields },
+    { returnDocument: "after" },
+  );
+
+  if (!updated) {
+    throw ApiError.notFound("User not found");
+  }
+
+  return serializeUserDocument(updated);
+}
+
 export async function updateUserRole(
   id: string,
   role: UserRole,

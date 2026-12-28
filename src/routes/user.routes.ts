@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getCurrentUser,
   getUsers,
+  updateProfile,
   updateRole,
 } from "../controllers/user.controller.js";
 import {
@@ -11,6 +12,7 @@ import {
 import { validate } from "../middlewares/validate.middleware.js";
 import {
   listUsersQuerySchema,
+  updateProfileSchema,
   updateUserRoleSchema,
   userIdParamsSchema,
 } from "../validation/user.validation.js";
@@ -18,6 +20,14 @@ import {
 export const userRouter = Router();
 
 userRouter.get("/users/me", requireAuth, getCurrentUser);
+
+// Static route registered before dynamic "/users/:id/..." routes.
+userRouter.patch(
+  "/users/profile",
+  requireAuth,
+  validate(updateProfileSchema, "body"),
+  updateProfile,
+);
 
 userRouter.get(
   "/users",
