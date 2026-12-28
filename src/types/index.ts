@@ -1,13 +1,14 @@
 import type { ObjectId } from "mongodb";
 import type {
   JobStatus,
+  PaymentStatus,
   ServiceApprovalStatus,
   ServiceCategory,
   ServiceMode,
   UserRole,
 } from "../constants/business.constants.js";
 
-export type { JobStatus, UserRole };
+export type { JobStatus, PaymentStatus, UserRole };
 
 /**
  * Shape exposed to API handlers for the authenticated user.
@@ -66,22 +67,30 @@ export interface ServiceDocument {
   updatedAt: Date;
 }
 
-/**
- * Bookings and payments document shapes remain implementation placeholders for
- * later phases.
- */
-
-/** Proposed — bookings collection. */
+/** bookings collection document (rubric-aligned fields). */
 export interface BookingDocument {
   _id?: ObjectId;
-  serviceId: ObjectId | string;
-  customerId: string;
+  serviceId: string;
+  serviceTitle: string;
+  serviceImage: string;
+  category: ServiceCategory;
+  basePrice: number;
   technicianId: string;
-  status: JobStatus;
+  technicianName: string;
+  technicianEmail: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  address: string;
+  preferredDate: string;
   problemDescription: string;
-  scheduledAt?: Date;
-  finalAmount?: number | null;
-  isPaid: boolean;
+  status: JobStatus;
+  finalAmount: number;
+  paymentStatus: PaymentStatus;
+  /** Present only while status is active; backs the unique active-booking index. */
+  activeKey?: "active";
+  currency: "USD";
   createdAt: Date;
   updatedAt: Date;
 }

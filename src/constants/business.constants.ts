@@ -56,6 +56,36 @@ export type JobStatus = (typeof JOB_STATUS)[keyof typeof JOB_STATUS];
 
 export const JOB_STATUS_VALUES: readonly JobStatus[] = Object.values(JOB_STATUS);
 
+/** Statuses that occupy the per-customer/per-service active booking slot. */
+export const ACTIVE_JOB_STATUSES: readonly JobStatus[] = [
+  JOB_STATUS.REQUESTED,
+  JOB_STATUS.ACCEPTED,
+  JOB_STATUS.IN_PROGRESS,
+];
+
+export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
+  JOB_STATUS.COMPLETED,
+  JOB_STATUS.REJECTED,
+  JOB_STATUS.CANCELLED,
+];
+
+export function isActiveJobStatus(status: JobStatus): boolean {
+  return ACTIVE_JOB_STATUSES.includes(status);
+}
+
+export function isTerminalJobStatus(status: JobStatus): boolean {
+  return TERMINAL_JOB_STATUSES.includes(status);
+}
+
+export const PAYMENT_STATUS = {
+  UNPAID: "unpaid",
+  PAID: "paid",
+} as const;
+export type PaymentStatus =
+  (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS];
+export const PAYMENT_STATUS_VALUES: readonly PaymentStatus[] =
+  Object.values(PAYMENT_STATUS);
+
 export const ALLOWED_JOB_STATUS_TRANSITIONS: Readonly<
   Record<JobStatus, readonly JobStatus[]>
 > = {
