@@ -20,12 +20,14 @@ Backend API for **FixMate** — Smart Device & Home Appliance Repair Service Pla
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run compiled production server (`node dist/server.js`) |
 | `npm run typecheck` | Run `tsc --noEmit` |
+| `npm run seed` | Idempotent demo seed from TypeScript source (`tsx src/scripts/seed.ts`) |
+| `npm run seed:prod` | Idempotent demo seed from compiled `dist/scripts/seed.js` (run `npm run build` first) |
 
 ## Environment Variables
 
 Copy `.env.example` to `.env` locally (never commit `.env`). All variables are validated at startup with Zod in `src/config/env.ts`.
 
-| Variable | Required in Phase 1 | Notes |
+| Variable | Required | Notes |
 | --- | --- | --- |
 | `PORT` | Default `5000` | HTTP listen port |
 | `NODE_ENV` | Default `development` | `development` \| `test` \| `production` |
@@ -128,3 +130,59 @@ Exactly four application collections:
 4. `payments`
 
 BetterAuth's own auth collections (`session`, `account`, `verification`) are managed by BetterAuth and excluded from this rule.
+
+## Demo Seed Data
+
+The seed script creates a realistic, idempotent demo dataset without resetting or deleting existing data. Every seeded document has a stable natural key (`email` for users, `seedKey` for services/bookings), so re-running the script leaves existing records unchanged.
+
+```bash
+# Ensure server environment variables are set (see .env.example), then:
+npm run seed
+
+# Optional: choose a different demo password before the first run
+# PowerShell: $env:SEED_DEMO_PASSWORD='Your-Demo-Pass#123'
+# bash:       SEED_DEMO_PASSWORD='Your-Demo-Pass#123' npm run seed
+```
+
+What is seeded:
+- **5 BetterAuth-compatible users** (ObjectId `user` documents plus linked `credential` `account` documents using BetterAuth's `hashPassword`): 1 admin, 2 technicians, 2 customers.
+- **19 services**: 16 `approved` + available services covering all 7 categories (Smartphone, Laptop & PC, AC, Refrigerator, TV, Washing Machine, Electrical), plus 2 `pending` and 1 `rejected` service for admin moderation demo.
+- **8 bookings**: all supported statuses (`requested`, `accepted`, `in-progress`, `completed`, `rejected`, `cancelled`), including two **completed unpaid** bookings that can be used to test the real Stripe test-mode Checkout flow.
+- **No payment records** are seeded. Paid payments are only created after verified Stripe Checkout verification/webhook fulfillment; the seed never fabricates a successful Stripe transaction.
+
+Demo sign-in accounts (local/demo use only):
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+| Technician | `daniel.tech@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+| Technician | `priya.tech@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+| Customer | `jordan.customer@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+| Customer | `sofia.customer@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+
+Security notes:
+- Demo credentials are documented here only for local/testing use. Never reuse them for a real production deployment.
+- `SEED_DEMO_PASSWORD` is read only from the process environment; no `.env` file is written by the seed script.
+- Running the seed with `NODE_ENV=production` is refused unless `SEED_ALLOW_PRODUCTION=true` is explicitly set for an intentional demo environment.
+- Existing users/accounts are not overwritten on re-run. If a demo password was changed in the app, delete/update that demo account intentionally or use a fresh database; the seed will not reset passwords.
+
+## Production Environment Checklist
+
+Use this before deploying an environment:
+
+- [ ] `NODE_ENV=production` (or your host's production value) so Express error responses hide internal details.
+- [ ] `MONGODB_URI` points to the production MongoDB deployment with backups and a least-privilege database user; confirm TLS/network access rules.
+- [ ] `DB_NAME` is set explicitly (default `fixmate`) and does not reuse a developer/test database.
+- [ ] `PORT` is set if the platform does not inject it (default `5000`).
+- [ ] `BETTER_AUTH_SECRET` is a fresh random secret of at least 32 characters, unique to this environment (never reuse the example or local secret).
+- [ ] `JWT_SECRET` is a separate random secret of at least 32 characters (never equal to `BETTER_AUTH_SECRET`).
+- [ ] `BETTER_AUTH_URL` is the exact public HTTPS origin of the API (scheme + host, no trailing `/api`).
+- [ ] `CLIENT_URL` is the exact public HTTPS origin of the Next.js client (used for CORS and BetterAuth trusted origins).
+- [ ] `IMGBB_API_KEY` is set if service/profile image uploads are required; otherwise uploads return `503 IMGBB_NOT_CONFIGURED`.
+- [ ] `STRIPE_SECRET_KEY` is a **test-mode** key (`sk_test_...`); live keys are rejected by design (`503 STRIPE_TEST_MODE_REQUIRED`). Do not advertise live payments until live mode is intentionally implemented.
+- [ ] `STRIPE_WEBHOOK_SECRET` belongs to a Stripe test-mode webhook endpoint pointing to `https://<api-host>/api/payments/webhook`, subscribed to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.expired`.
+- [ ] Reverse proxy / platform terminates HTTPS and forwards `Origin`, `Cookie`, and raw webhook body unchanged.
+- [ ] No `.env`/`.env.local`/secrets are committed or baked into images; confirm with `git check-ignore -v .env .env.local` and `git ls-files .env.example`.
+- [ ] Build and smoke test: `npm ci && npm run build && npm start`; verify `GET /api/health` returns `200` with `database: "connected"` and an unknown route returns JSON `404`.
+- [ ] Do **not** run the demo seed against a real production database. For a deliberate demo deployment, run `npm run build && npm run seed:prod` with `SEED_ALLOW_PRODUCTION=true` and a custom `SEED_DEMO_PASSWORD`, then document demo accounts privately.
+- [ ] Ensure `CLIENT_URL` / `BETTER_AUTH_URL` match the client deployment so BetterAuth session cookies work across HTTPS and any chosen subdomain layout.
