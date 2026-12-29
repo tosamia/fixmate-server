@@ -36,8 +36,8 @@ Copy `.env.example` to `.env` locally (never commit `.env`). All variables are v
 | `JWT_SECRET` | Yes (min 32 chars) | JWT signing secret |
 | `CLIENT_URL` | Default `http://localhost:3000` | Allowed CORS / trusted origin |
 | `IMGBB_API_KEY` | Optional (later phase) | ImgBB upload key |
-| `STRIPE_SECRET_KEY` | Optional (payments phase) | Lazy `getStripe()` enforces when used |
-| `STRIPE_WEBHOOK_SECRET` | Optional (payments phase) | Stripe webhook signature secret |
+| `STRIPE_SECRET_KEY` | Optional at boot; required for Stripe Checkout | **Test mode only** (`sk_test_...`). Missing keys return `503 STRIPE_NOT_CONFIGURED`; live keys return `503 STRIPE_TEST_MODE_REQUIRED` |
+| `STRIPE_WEBHOOK_SECRET` | Optional at boot; required for webhook | Test-mode signing secret (`whsec_...`) for `POST /api/payments/webhook` |
 
 ## Folder Structure
 
@@ -75,6 +75,42 @@ Copy `.env.example` to `.env` locally (never commit `.env`). All variables are v
 - Unknown routes return standardized JSON `404`.
 
 Auth errors: `401 UNAUTHORIZED` (missing/invalid JWT or session), `403 FORBIDDEN` (role not allowed), `400 VALIDATION_ERROR` (invalid body/query/params).
+
+## Stripe Checkout (Test Mode Only)
+
+FixMate integrates Stripe Checkout in **test mode only**. No live-mode charges are supported, and no Stripe secret ever reaches the client.
+
+### Setup
+
+1. Create/use a Stripe account in **test mode** and copy the test secret key (`sk_test_...`) into `fixmate-server/.env` as `STRIPE_SECRET_KEY`.
+2. Ensure `CLIENT_URL` matches the running Next.js client (default `http://localhost:3000`). Stripe redirects back to:
+   - Success: `${CLIENT_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`
+   - Cancel: `${CLIENT_URL}/payment/cancel?session_id={CHECKOUT_SESSION_ID}&booking_id=<bookingId>`
+3. Forward test webhooks locally with the Stripe CLI and copy the printed `whsec_...` into `STRIPE_WEBHOOK_SECRET`:
+
+   ```bash
+   stripe listen --forward-to localhost:5000/api/payments/webhook
+   ```
+
+   For a deployed test environment, add a test-mode webhook endpoint pointing at `/api/payments/webhook` and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.expired`.
+4. Start the server (`npm run dev`) and client (`npm run dev`). Test card numbers from Stripe's test docs can be used on the hosted Checkout page. Automated tests use mocked Stripe clients and signed synthetic webhook events only.
+
+### Payment Endpoints
+
+- `POST /api/payments/create-checkout-session` — authenticated **customer**, body `{ "bookingId": "<id>" }` only. The booking must belong to the caller, be `completed`, and be unpaid (`paymentStatus: "unpaid"`). The amount is always read from MongoDB `finalAmount` (never from the client), charged in USD cents, with `metadata.bookingId` / `metadata.customerEmail`. An existing open session is reused to prevent duplicate charges; concurrent requests are serialized with a short booking-level lock.
+- `GET /api/payments/verify-session?session_id=<id>` — authenticated **customer** who owns the booking. Retrieves the session from Stripe, verifies booking/user/metadata ownership, currency and amount, and only marks the booking paid when Stripe reports `payment_status === "paid"`. Unpaid sessions return `paid: false` without changes.
+- `POST /api/payments/webhook` — raw-body route mounted **before** `express.json()`. Verifies `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. Handles `checkout.session.completed`, `checkout.session.async_payment_succeeded` (paid sessions only), and `checkout.session.expired` (clears stored checkout fields). Fulfillment is idempotent and concurrency-safe: unique indexes on `payments.bookingId` and `payments.stripeSessionId`, and retries repair a partial failure where a payment exists but the booking is still unpaid.
+
+### Payment Record Fields
+
+Payment documents store `bookingId`, `customerId`, `technicianId`, `serviceTitle`, `customerName`, `customerEmail`, `technicianName`, `technicianEmail`, `amount`, `currency: "usd"`, `transactionId` (Stripe PaymentIntent id when present), `stripeSessionId`, `paymentStatus: "paid"`, `paidAt`, and `createdAt`. Fulfillment updates the booking's `paymentStatus` to `"paid"` and clears temporary checkout fields.
+
+### Configuration Errors
+
+- Missing `STRIPE_SECRET_KEY` -> `503 STRIPE_NOT_CONFIGURED`
+- Non-`sk_test_` key (e.g. live key) -> `503 STRIPE_TEST_MODE_REQUIRED`
+- Missing `STRIPE_WEBHOOK_SECRET` -> `503 STRIPE_WEBHOOK_NOT_CONFIGURED`
+- Invalid/missing webhook signature -> `400 INVALID_WEBHOOK_SIGNATURE` / `400 MISSING_WEBHOOK_SIGNATURE`
 
 ## Authorization Model
 

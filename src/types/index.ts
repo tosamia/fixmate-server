@@ -90,6 +90,11 @@ export interface BookingDocument {
   paymentStatus: PaymentStatus;
   /** Present only while status is active; backs the unique active-booking index. */
   activeKey?: "active";
+  /** Stripe Checkout fields stored while a checkout session is reusable. */
+  stripeCheckoutSessionId?: string;
+  stripeCheckoutUrl?: string;
+  stripeCheckoutExpiresAt?: Date;
+  checkoutLockedUntil?: Date;
   currency: "USD";
   createdAt: Date;
   updatedAt: Date;
