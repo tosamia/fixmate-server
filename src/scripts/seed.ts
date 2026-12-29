@@ -108,28 +108,43 @@ interface SeedService {
   isAvailable: boolean;
 }
 
+// Curated Unsplash repair photography. Each URL was visually checked for
+// relevance before use so no two public services share an unrelated image.
 const IMAGES = {
   smartphone:
     "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1200&q=80",
-  laptop:
-    "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=1200&q=80",
-  ac: "https://images.unsplash.com/photo-1585338107529-13afc5f02586?auto=format&fit=crop&w=1200&q=80",
-  refrigerator:
+  phoneRepair:
+    "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=1200&q=80",
+  circuitBoard:
+    "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
+  soldering:
+    "https://images.unsplash.com/photo-1563770660941-20978e870e26?auto=format&fit=crop&w=1200&q=80",
+  laptopDesk:
+    "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1200&q=80",
+  desktopPc:
+    "https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?auto=format&fit=crop&w=1200&q=80",
+  ventCleaning:
+    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1200&q=80",
+  pipesValves:
+    "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=1200&q=80",
+  fridgeGreen:
     "https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?auto=format&fit=crop&w=1200&q=80",
-  tv: "https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?auto=format&fit=crop&w=1200&q=80",
+  fridgeSteel:
+    "https://images.unsplash.com/photo-1584568694244-14fbdf83bd30?auto=format&fit=crop&w=1200&q=80",
+  tv:
+    "https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?auto=format&fit=crop&w=1200&q=80",
+  tvSetup:
+    "https://images.unsplash.com/photo-1593784991095-a205069470b6?auto=format&fit=crop&w=1200&q=80",
   washer:
     "https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?auto=format&fit=crop&w=1200&q=80",
-  electrical:
-    "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?auto=format&fit=crop&w=1200&q=80",
-  diagnostics:
-    "https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&w=1200&q=80",
+  washerDrum:
+    "https://images.unsplash.com/photo-1610557892470-55d9e80c0bce?auto=format&fit=crop&w=1200&q=80",
   tools:
-    "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80",
-  appliance:
-    "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=1200&q=80",
-  home: "https://images.unsplash.com/photo-1601524909162-ae8725290836?auto=format&fit=crop&w=1200&q=80",
-  parts:
-    "https://images.unsplash.com/photo-1565814329452-e1efa11c5b89?auto=format&fit=crop&w=1200&q=80",
+    "https://images.unsplash.com/photo-1581244277943-fe4a9c777189?auto=format&fit=crop&w=1200&q=80",
+  electrical:
+    "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=80",
+  breakerPanel:
+    "https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=1200&q=80",
 } as const;
 
 const SEED_SERVICES: readonly SeedService[] = [
@@ -156,7 +171,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Smartphone",
     description:
       "Phone draining fast or shutting down unexpectedly? We run a battery health check, replace the cell with a verified battery and confirm safe charging and normal power delivery.",
-    image: IMAGES.parts,
+    image: IMAGES.phoneRepair,
     basePrice: 59,
     estimatedDuration: "30-45 minutes",
     serviceMode: "Shop Drop-off",
@@ -171,7 +186,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Smartphone",
     description:
       "Loose cables, slow charging or no connection? We inspect the charging port for debris or damage, clean or replace the port module and test fast charging and data transfer.",
-    image: IMAGES.diagnostics,
+    image: IMAGES.circuitBoard,
     basePrice: 49,
     estimatedDuration: "45-90 minutes",
     serviceMode: "Shop Drop-off",
@@ -187,7 +202,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Laptop & PC",
     description:
       "No power, random shutdowns or liquid damage? We perform board-level diagnostics, repair or replace faulty power circuits and run a full stability test before returning your laptop.",
-    image: IMAGES.laptop,
+    image: IMAGES.soldering,
     basePrice: 149,
     estimatedDuration: "1-2 business days",
     serviceMode: "Shop Drop-off",
@@ -202,7 +217,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Laptop & PC",
     description:
       "Speed up an aging computer with a solid-state drive. We clone your existing operating system and files where possible, install the SSD and confirm boot speed and drive health.",
-    image: IMAGES.parts,
+    image: IMAGES.laptopDesk,
     basePrice: 99,
     estimatedDuration: "1-2 hours",
     serviceMode: "Shop Drop-off",
@@ -217,7 +232,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Laptop & PC",
     description:
       "Slow startup, pop-ups or suspected malware? We scan and remove threats, clean temporary files, update drivers and tune startup apps so your desktop runs smoothly again.",
-    image: IMAGES.diagnostics,
+    image: IMAGES.desktopPc,
     basePrice: 79,
     estimatedDuration: "1-2 hours",
     serviceMode: "Home Visit",
@@ -233,7 +248,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "AC",
     description:
       "Seasonal maintenance for split and window air conditioners. We wash filters and coils, clear the drain line, check refrigerant pressure and verify cooling performance.",
-    image: IMAGES.ac,
+    image: IMAGES.ventCleaning,
     basePrice: 79,
     estimatedDuration: "60-90 minutes",
     serviceMode: "Home Visit",
@@ -248,7 +263,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "AC",
     description:
       "AC blowing warm air? We leak-test the system, repair accessible pipe joints, recharge refrigerant to manufacturer specifications and measure supply-air temperature after service.",
-    image: IMAGES.tools,
+    image: IMAGES.pipesValves,
     basePrice: 129,
     estimatedDuration: "90-120 minutes",
     serviceMode: "Home Visit",
@@ -264,7 +279,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Refrigerator",
     description:
       "Warm fridge or freezer? We inspect the thermostat, defrost system, evaporator fan and compressor start components, explain the fault and carry out the agreed repair in one visit.",
-    image: IMAGES.refrigerator,
+    image: IMAGES.fridgeGreen,
     basePrice: 109,
     estimatedDuration: "60-120 minutes",
     serviceMode: "Home Visit",
@@ -279,7 +294,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Refrigerator",
     description:
       "Frequent cycling, loud humming or uneven cooling? We test compressor windings, relays and thermostat calibration, then recommend the most cost-effective repair or replacement.",
-    image: IMAGES.diagnostics,
+    image: IMAGES.fridgeSteel,
     basePrice: 89,
     estimatedDuration: "60-90 minutes",
     serviceMode: "Home Visit",
@@ -310,7 +325,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "TV",
     description:
       "TV not turning on or apps failing? We diagnose the main board and power supply, complete streaming and Wi-Fi setup where needed and confirm remote and input functions.",
-    image: IMAGES.home,
+    image: IMAGES.tvSetup,
     basePrice: 89,
     estimatedDuration: "60-90 minutes",
     serviceMode: "Home Visit",
@@ -341,7 +356,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Washing Machine",
     description:
       "Loud rumbling during the spin cycle usually points to worn drum bearings or a damaged spider. We dismantle the drum, replace the bearing and seal kit and test for leaks and vibration.",
-    image: IMAGES.appliance,
+    image: IMAGES.tools,
     basePrice: 179,
     estimatedDuration: "2-4 hours",
     serviceMode: "Home Visit",
@@ -372,7 +387,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Electrical",
     description:
       "Tripping breakers or flickering lights? We inspect the panel, test outlets and switches for loose connections or overheating and document any repairs needed for safe operation.",
-    image: IMAGES.tools,
+    image: IMAGES.breakerPanel,
     basePrice: 119,
     estimatedDuration: "60-120 minutes",
     serviceMode: "Home Visit",
@@ -388,7 +403,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Smartphone",
     description:
       "Scratched or cracked rear camera glass? We replace the lens cover and test photo focus, flash and video stabilization. This listing is awaiting admin approval as a demo.",
-    image: IMAGES.parts,
+    image: IMAGES.phoneRepair,
     basePrice: 79,
     estimatedDuration: "60-90 minutes",
     serviceMode: "Shop Drop-off",
@@ -403,7 +418,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "AC",
     description:
       "Dust and odour removal for accessible AC duct runs, including vacuuming, antimicrobial treatment and airflow check. This listing is awaiting admin approval as a demo.",
-    image: IMAGES.home,
+    image: IMAGES.ventCleaning,
     basePrice: 99,
     estimatedDuration: "90-120 minutes",
     serviceMode: "Home Visit",
@@ -418,7 +433,7 @@ const SEED_SERVICES: readonly SeedService[] = [
     category: "Washing Machine",
     description:
       "Legacy washer motor rewinding service. This listing is intentionally shown as rejected for administrator moderation demonstration purposes.",
-    image: IMAGES.parts,
+    image: IMAGES.washerDrum,
     basePrice: 159,
     estimatedDuration: "2-3 business days",
     serviceMode: "Shop Drop-off",
