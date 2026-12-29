@@ -807,6 +807,7 @@ async function run(): Promise<void> {
   }
 
   const password = resolveDemoPassword();
+  const usingDefaultPassword = !process.env.SEED_DEMO_PASSWORD?.trim();
 
   console.log(`[seed] Connecting to database "${env.DB_NAME}"...`);
   await connectDatabase();
@@ -853,11 +854,16 @@ async function run(): Promise<void> {
   );
   console.log("");
   console.log("[seed] Demo sign-in accounts (local/demo use only):");
+  const passwordHint = usingDefaultPassword
+    ? DEFAULT_DEMO_PASSWORD
+    : "(the value of SEED_DEMO_PASSWORD)";
   for (const user of DEMO_USERS) {
-    console.log(`  ${user.role.padEnd(10)} ${user.email}  /  ${password}`);
+    console.log(`  ${user.role.padEnd(10)} ${user.email}  /  ${passwordHint}`);
   }
   console.log(
-    "  Set SEED_DEMO_PASSWORD before the first seed run to choose a different password.",
+    usingDefaultPassword
+      ? "  Set SEED_DEMO_PASSWORD before the first seed run to choose a different password."
+      : "  Custom demo password supplied via SEED_DEMO_PASSWORD (not printed).",
   );
 }
 

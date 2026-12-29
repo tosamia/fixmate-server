@@ -10,8 +10,14 @@ const optionalSecret = z
   .optional()
   .or(z.literal("").transform(() => undefined));
 
+/** Normalizes an origin URL so CORS and BetterAuth trusted origins match exactly. */
+const originUrl = z
+  .url()
+  .transform((value) => new URL(value).origin);
+
 export const envSchema = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(5000),
+  HOST: z.string().trim().min(1).default("0.0.0.0"),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
@@ -28,9 +34,9 @@ export const envSchema = z.object({
   BETTER_AUTH_SECRET: z
     .string()
     .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
-  BETTER_AUTH_URL: z.url().default("http://localhost:5000"),
+  BETTER_AUTH_URL: originUrl.default("http://localhost:5000"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
-  CLIENT_URL: z.url().default("http://localhost:3000"),
+  CLIENT_URL: originUrl.default("http://localhost:3000"),
   IMGBB_API_KEY: optionalSecret,
   STRIPE_SECRET_KEY: optionalSecret,
   STRIPE_WEBHOOK_SECRET: optionalSecret,

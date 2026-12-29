@@ -29,17 +29,20 @@ Copy `.env.example` to `.env` locally (never commit `.env`). All variables are v
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `PORT` | Default `5000` | HTTP listen port |
-| `NODE_ENV` | Default `development` | `development` \| `test` \| `production` |
-| `MONGODB_URI` | Yes | `mongodb://` or `mongodb+srv://` URI |
-| `DB_NAME` | Default `fixmate` | Database name |
-| `BETTER_AUTH_SECRET` | Yes (min 32 chars) | BetterAuth secret |
-| `BETTER_AUTH_URL` | Default `http://localhost:5000` | Auth base URL |
-| `JWT_SECRET` | Yes (min 32 chars) | JWT signing secret |
-| `CLIENT_URL` | Default `http://localhost:3000` | Allowed CORS / trusted origin |
-| `IMGBB_API_KEY` | Optional (later phase) | ImgBB upload key |
-| `STRIPE_SECRET_KEY` | Optional at boot; required for Stripe Checkout | **Test mode only** (`sk_test_...`). Missing keys return `503 STRIPE_NOT_CONFIGURED`; live keys return `503 STRIPE_TEST_MODE_REQUIRED` |
-| `STRIPE_WEBHOOK_SECRET` | Optional at boot; required for webhook | Test-mode signing secret (`whsec_...`) for `POST /api/payments/webhook` |
+| `PORT` | Default `5000` | HTTP listen port. Render injects its own `PORT`; do not set it manually there. |
+| `HOST` | Default `0.0.0.0` | Listen address. Keep `0.0.0.0` on Render/containers so platform routing works. |
+| `NODE_ENV` | Default `development` | `development` \| `test` \| `production` (set `production` on Render). |
+| `MONGODB_URI` | Yes | `mongodb://` or `mongodb+srv://` URI (Atlas uses `mongodb+srv://`). |
+| `DB_NAME` | Default `fixmate` | Database name; set `fixmate` on Atlas/Render. |
+| `BETTER_AUTH_SECRET` | Yes (min 32 chars) | BetterAuth secret; generate a unique random value per environment. |
+| `BETTER_AUTH_URL` | Default `http://localhost:5000` | Exact public API origin (scheme + host, no `/api`, no trailing slash). Normalized to origin at startup. |
+| `JWT_SECRET` | Yes (min 32 chars) | JWT signing secret; must be a separate random value from `BETTER_AUTH_SECRET`. |
+| `CLIENT_URL` | Default `http://localhost:3000` | Exact public client origin used for CORS and BetterAuth `trustedOrigins`. Normalized to origin at startup. |
+| `IMGBB_API_KEY` | Optional | ImgBB upload key; without it image uploads return `503 IMGBB_NOT_CONFIGURED`. |
+| `STRIPE_SECRET_KEY` | Optional at boot; required for Stripe Checkout | **Test mode only** (`sk_test_...`). Missing keys return `503 STRIPE_NOT_CONFIGURED`; live keys return `503 STRIPE_TEST_MODE_REQUIRED`. |
+| `STRIPE_WEBHOOK_SECRET` | Optional at boot; required for webhook | Test-mode signing secret (`whsec_...`) for `POST /api/payments/webhook`. |
+
+In HTTPS deployments (`BETTER_AUTH_URL=https://...`) BetterAuth sets the session cookie as `__Secure-better-auth.session_token` with `HttpOnly; Secure; SameSite=None; Path=/` so the Vercel frontend can send it on credentialed cross-origin API requests. Local HTTP keeps `SameSite=Lax` without `Secure`.
 
 ## Folder Structure
 
@@ -166,23 +169,126 @@ Security notes:
 - Running the seed with `NODE_ENV=production` is refused unless `SEED_ALLOW_PRODUCTION=true` is explicitly set for an intentional demo environment.
 - Existing users/accounts are not overwritten on re-run. If a demo password was changed in the app, delete/update that demo account intentionally or use a fresh database; the seed will not reset passwords.
 
-## Production Environment Checklist
+## Production Deployment: MongoDB Atlas + Render + Vercel
 
-Use this before deploying an environment:
+Target topology:
 
-- [ ] `NODE_ENV=production` (or your host's production value) so Express error responses hide internal details.
-- [ ] `MONGODB_URI` points to the production MongoDB deployment with backups and a least-privilege database user; confirm TLS/network access rules.
-- [ ] `DB_NAME` is set explicitly (default `fixmate`) and does not reuse a developer/test database.
-- [ ] `PORT` is set if the platform does not inject it (default `5000`).
-- [ ] `BETTER_AUTH_SECRET` is a fresh random secret of at least 32 characters, unique to this environment (never reuse the example or local secret).
-- [ ] `JWT_SECRET` is a separate random secret of at least 32 characters (never equal to `BETTER_AUTH_SECRET`).
-- [ ] `BETTER_AUTH_URL` is the exact public HTTPS origin of the API (scheme + host, no trailing `/api`).
-- [ ] `CLIENT_URL` is the exact public HTTPS origin of the Next.js client (used for CORS and BetterAuth trusted origins).
-- [ ] `IMGBB_API_KEY` is set if service/profile image uploads are required; otherwise uploads return `503 IMGBB_NOT_CONFIGURED`.
-- [ ] `STRIPE_SECRET_KEY` is a **test-mode** key (`sk_test_...`); live keys are rejected by design (`503 STRIPE_TEST_MODE_REQUIRED`). Do not advertise live payments until live mode is intentionally implemented.
-- [ ] `STRIPE_WEBHOOK_SECRET` belongs to a Stripe test-mode webhook endpoint pointing to `https://<api-host>/api/payments/webhook`, subscribed to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.expired`.
-- [ ] Reverse proxy / platform terminates HTTPS and forwards `Origin`, `Cookie`, and raw webhook body unchanged.
-- [ ] No `.env`/`.env.local`/secrets are committed or baked into images; confirm with `git check-ignore -v .env .env.local` and `git ls-files .env.example`.
-- [ ] Build and smoke test: `npm ci && npm run build && npm start`; verify `GET /api/health` returns `200` with `database: "connected"` and an unknown route returns JSON `404`.
-- [ ] Do **not** run the demo seed against a real production database. For a deliberate demo deployment, run `npm run build && npm run seed:prod` with `SEED_ALLOW_PRODUCTION=true` and a custom `SEED_DEMO_PASSWORD`, then document demo accounts privately.
-- [ ] Ensure `CLIENT_URL` / `BETTER_AUTH_URL` match the client deployment so BetterAuth session cookies work across HTTPS and any chosen subdomain layout.
+- **Database:** MongoDB Atlas (`MONGODB_URI` with `mongodb+srv://`).
+- **API:** Render Web Service running `fixmate-server` (`https://<render-service>.onrender.com`).
+- **Frontend:** Vercel Next.js project running `fixmate-client` (`https://<vercel-project>.vercel.app` or a custom domain).
+
+Nothing is deployed automatically by these files. Do not push or trigger a deploy until intended.
+
+### 1. MongoDB Atlas
+
+1. Create an Atlas cluster and a database user with `readWrite` on `fixmate` (least privilege; do not use an admin user for the app).
+2. In **Network Access**, allow Render egress. Render Free/Starter instances use dynamic outbound IPs, so `0.0.0.0/0` is the practical option unless a paid plan with static outbound IPs is used.
+3. Copy the SRV connection string and URL-encode the password:
+   `mongodb+srv://<user>:<password>@<cluster-host>/fixmate?retryWrites=true&w=majority`
+4. Set `MONGODB_URI` and `DB_NAME=fixmate` on Render. TLS is enabled by default for Atlas.
+5. Back up or restrict the database before running any seed/import.
+
+### 2. Render Web Service (`fixmate-server`)
+
+Either apply the checked-in `render.yaml` Blueprint (update the service name/region if desired) or configure manually:
+
+| Setting | Value |
+| --- | --- |
+| Service type | Web Service |
+| Runtime | Node |
+| Branch | `main` |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+| Node version | `24.18.0` (tested) or another supported version `>=20.9` |
+
+`--include=dev` is required because `NODE_ENV=production` would otherwise omit TypeScript and build tooling. The server listens on `HOST=0.0.0.0` and the `PORT` injected by Render; do **not** set `PORT` manually on Render.
+
+Render environment variables (exact names):
+
+| Variable | Value |
+| --- | --- |
+| `NODE_VERSION` | `24.18.0` |
+| `NODE_ENV` | `production` |
+| `HOST` | `0.0.0.0` |
+| `DB_NAME` | `fixmate` |
+| `MONGODB_URI` | Atlas SRV URI (secret; set in Render only) |
+| `BETTER_AUTH_SECRET` | Unique random value, min 32 chars (Render can generate it) |
+| `JWT_SECRET` | Separate unique random value, min 32 chars (Render can generate it) |
+| `BETTER_AUTH_URL` | `https://<render-service>.onrender.com` (exact API origin, no `/api`, no trailing slash) |
+| `CLIENT_URL` | `https://<vercel-project>.vercel.app` or chosen client origin (exact, no trailing slash) |
+| `IMGBB_API_KEY` | Optional; set to enable real service/profile image uploads |
+| `STRIPE_SECRET_KEY` | Optional; **test-mode** `sk_test_...` only |
+| `STRIPE_WEBHOOK_SECRET` | Optional; test-mode webhook signing secret `whsec_...` |
+
+To generate local-only secrets without writing them to disk:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
+
+Run it twice (once per secret) and paste directly into Render. Never commit the values.
+
+Live origin/CORS behavior: `CLIENT_URL` is the exact allowed CORS origin and BetterAuth trusted origin. On HTTPS the API sets a host-only `__Secure-better-auth.session_token` cookie with `HttpOnly; Secure; SameSite=None; Path=/`, which works for credentialed cross-origin requests from Vercel. Because the cookie is host-only on the API origin, the client's Next.js proxy cannot read it across hostnames; the client skips that optimistic check when API and client hostnames differ, and the dashboard's `useSession()` guard performs the real redirect after calling the API.
+
+### 3. Vercel Project (`fixmate-client`)
+
+Import the `fixmate-client` repository with these settings:
+
+| Setting | Value |
+| --- | --- |
+| Framework preset | Next.js |
+| Root directory | repository root (`./`) |
+| Install command | `npm ci` |
+| Build command | `npm run build` |
+| Output directory | default (`.next`) |
+| Node.js version | `24.x` (tested on `24.18.0`; minimum `20.9`) |
+
+Vercel environment variables (exact names, scope **Production**; add **Preview** only if `CLIENT_URL` on Render is changed to that preview origin):
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | `https://<render-service>.onrender.com/api` |
+| `NEXT_PUBLIC_BETTER_AUTH_URL` | `https://<render-service>.onrender.com` (API origin, no `/api`) |
+
+`NEXT_PUBLIC_*` variables are inlined at build time: set them before building and redeploy after any change. Do not put any server secret in Vercel `NEXT_PUBLIC_*` variables.
+
+### 4. Wiring order and verification
+
+1. Create the Atlas cluster.
+2. Create the Render web service with the variables above. `BETTER_AUTH_URL` must be its final HTTPS origin. Set `CLIENT_URL` once the Vercel production URL is known.
+3. Create the Vercel project with the two `NEXT_PUBLIC_*` variables pointing at the Render URL.
+4. Update Render `CLIENT_URL` to the exact Vercel production origin and redeploy Render. Update Vercel variables if the Render URL changed and redeploy Vercel.
+5. Verify:
+   - `GET https://<render-service>.onrender.com/api/health` returns `200` with `"database":"connected"`.
+   - An unknown API path returns JSON `404`.
+   - Sign in through the Vercel site; in browser devtools the `POST /api/auth/sign-in/email` response sets `__Secure-better-auth.session_token` with `HttpOnly; Secure; SameSite=None`.
+   - Reload a private route such as `/dashboard/customer` and confirm the session persists.
+   - Confirm the Vercel Preview URL is not used for auth unless its origin is explicitly trusted in Render `CLIENT_URL`.
+6. **Stripe webhook (test mode only):** in the Stripe Dashboard create a test-mode webhook endpoint:
+   - URL: `https://<render-service>.onrender.com/api/payments/webhook`
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`
+   - Put its signing secret in Render as `STRIPE_WEBHOOK_SECRET`, plus a test-mode `STRIPE_SECRET_KEY` (`sk_test_...`).
+   - The webhook route is mounted before `express.json()` with `express.raw()` so signature verification uses the exact raw body. Live keys are deliberately rejected.
+
+### 5. Production seed (demo environments only)
+
+The compiled seed command is `npm run seed:prod` (`node dist/scripts/seed.js`). It is idempotent and non-destructive, but it writes demo users/data. Do **not** run it against a real production database. For an intentional hosted demo, run it from the Render Shell after a successful build:
+
+```bash
+SEED_ALLOW_PRODUCTION=true SEED_DEMO_PASSWORD='<strong-demo-password>' npm run seed:prod
+```
+
+- `NODE_ENV=production` is set on Render, so the seed refuses to run unless `SEED_ALLOW_PRODUCTION=true` is supplied for that one command.
+- A custom `SEED_DEMO_PASSWORD` is used for hashing but is not printed in logs; the seed only prints a reminder that it was supplied.
+- Record the demo accounts privately (password manager); do not publish the custom password in the repository.
+- No payment records are seeded; only verified Stripe Checkout fulfillment can create paid transactions.
+
+### Blocker / residual-risk checklist
+
+- [ ] No actual Render/Vercel/Atlas deployment or GitHub push has been performed yet.
+- [ ] Real Stripe test-mode Checkout + webhook delivery and a real ImgBB upload remain unverified until valid user-supplied test keys are provided.
+- [ ] Vercel/Render default domains (`*.vercel.app` and `*.onrender.com`) are different sites, so browsers with strict third-party-cookie blocking (notably Safari ITP) may reject the `SameSite=None` session cookie. For reliable production auth, use custom domains under one registrable domain (for example `app.example.com` + `api.example.com`) and set `CLIENT_URL` / `BETTER_AUTH_URL` / `NEXT_PUBLIC_*` to those origins.
+- [ ] `CLIENT_URL` must be updated if using a custom domain or a Vercel Preview URL; only one exact origin is trusted.
+- [ ] Confirm `git check-ignore -v .env .env.local` matches and `.env.example` remains tracked before every deployment.
+- [ ] Only **test-mode** Stripe keys are supported by the current implementation; do not advertise live payments.

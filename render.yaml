@@ -1,0 +1,45 @@
+# Render Blueprint for the FixMate Express API.
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Render injects PORT automatically; do not set it here. The server binds to
+# HOST=0.0.0.0 so Render can route traffic to the process.
+services:
+  - type: web
+    name: fixmate-api
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.18.0
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DB_NAME
+        value: fixmate
+      - key: MONGODB_URI
+        sync: false
+      # Generate separate random values in Render (never reuse or commit them).
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      # Set these after the Render and Vercel URLs are known:
+      # BETTER_AUTH_URL=https://<render-service>.onrender.com
+      # CLIENT_URL=https://<vercel-project>.vercel.app
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: IMGBB_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

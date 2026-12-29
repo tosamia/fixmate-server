@@ -27,9 +27,11 @@ async function bootstrap(): Promise<void> {
   }
 
   const app = createApp();
-  const server: Server = app.listen(env.PORT, () => {
+  // Bind to HOST (0.0.0.0 by default) so Render and other container platforms
+  // can reach the process through their injected PORT.
+  const server: Server = app.listen(env.PORT, env.HOST, () => {
     console.log(
-      `[server] FixMate API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`,
+      `[server] FixMate API listening on http://${env.HOST}:${env.PORT} (${env.NODE_ENV})`,
     );
   });
 

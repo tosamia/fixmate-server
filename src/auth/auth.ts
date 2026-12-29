@@ -32,6 +32,11 @@ export function normalizeSelfAssignableRole(value: unknown): UserRole {
  *   request "customer" or "technician"; admin elevation happens via admin-only
  *   user management endpoints.
  */
+// HTTPS deployments (Render + Vercel) are cross-site origins, so the browser
+// only sends the BetterAuth session cookie on credentialed API requests when
+// it is SameSite=None; Secure. Local HTTP development keeps SameSite=Lax.
+const useSecureCrossSiteCookies = env.BETTER_AUTH_URL.startsWith("https://");
+
 export const auth = betterAuth({
   appName: "FixMate",
   secret: env.BETTER_AUTH_SECRET,
@@ -102,6 +107,15 @@ export const auth = betterAuth({
     enabled: true,
   },
   trustedOrigins: [env.CLIENT_URL],
+  advanced: {
+    useSecureCookies: useSecureCrossSiteCookies,
+    defaultCookieAttributes: {
+      httpOnly: true,
+      secure: useSecureCrossSiteCookies,
+      sameSite: useSecureCrossSiteCookies ? "none" : "lax",
+      path: "/",
+    },
+  },
   session: {
     cookieCache: {
       enabled: false,
