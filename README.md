@@ -8,7 +8,7 @@ Backend API for **FixMate** — Smart Device & Home Appliance Repair Service Pla
 
 [Browse repairs](https://fixmate-client-jet-zeta.vercel.app/services) | [About FixMate](https://fixmate-client-jet-zeta.vercel.app/about) | [Sign in](https://fixmate-client-jet-zeta.vercel.app/sign-in)
 
-No account is needed to browse. The deployed demo credentials are unavailable. Authenticated dashboard checks and an end-to-end Stripe sandbox transaction remain unverified.
+No account is needed to browse. Demo passwords are shared privately with authorized reviewers. Authenticated dashboard checks and an end-to-end Stripe sandbox transaction remain unverified.
 
 ## Features
 
