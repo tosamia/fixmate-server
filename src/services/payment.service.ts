@@ -108,7 +108,7 @@ function isDuplicateKeyError(error: unknown): boolean {
 
 function mapStripeError(error: unknown, fallbackMessage: string): ApiError {
   if (error instanceof ApiError) return error;
-  console.error("[stripe]", error);
+  console.error("[stripe]", fallbackMessage);
   return new ApiError(502, `${fallbackMessage}. Please try again shortly.`, {
     code: "STRIPE_ERROR",
   });
@@ -235,6 +235,7 @@ async function markBookingPaid(bookingObjectId: ObjectId): Promise<Document> {
       $unset: {
         checkoutLockedUntil: "",
         stripeCheckoutSessionId: "",
+        checkoutRetryAfterSession: "",
         stripeCheckoutUrl: "",
         stripeCheckoutExpiresAt: "",
       },
@@ -262,6 +263,11 @@ function validateSessionAgainstBooking(
       "Checkout session is missing required booking metadata",
       { code: "INVALID_CHECKOUT_SESSION" },
     );
+  }
+
+  // Older sessions predate userId. Their booking and email must still match.
+  if (session.metadata?.userId !== undefined && session.metadata.userId !== String(booking.customerId)) {
+    throw ApiError.forbidden("Checkout customer does not match this booking");
   }
 
   if (metadataBookingId !== bookingId) {
@@ -334,7 +340,7 @@ function validateSessionAgainstBooking(
 export async function fulfillCheckoutSession(
   session: Stripe.Checkout.Session,
 ): Promise<FulfillmentResult> {
-  if (session.payment_status !== "paid") {
+  if (session.status !== "complete" || session.payment_status !== "paid") {
     throw new ApiError(400, "Checkout session is not paid", {
       code: "PAYMENT_NOT_COMPLETED",
     });
@@ -570,21 +576,10 @@ export async function createCheckoutSession(
       typeof locked.stripeCheckoutSessionId === "string"
         ? locked.stripeCheckoutSessionId
         : null;
-    const storedSessionUrl =
-      typeof locked.stripeCheckoutUrl === "string"
-        ? locked.stripeCheckoutUrl
-        : null;
-    const storedExpiry =
-      locked.stripeCheckoutExpiresAt instanceof Date
-        ? locked.stripeCheckoutExpiresAt
-        : null;
-
-    if (
-      storedSessionId &&
-      storedSessionUrl &&
-      storedExpiry &&
-      storedExpiry.getTime() > Date.now()
-    ) {
+    // Keep a stable key across network/DB retries. Only a terminal failure
+    // or expiry permits a new attempt, even after the local expiry time.
+    const previous = storedSessionId ?? locked.checkoutRetryAfterSession ?? "initial";
+    if (storedSessionId) {
       let existingSession: Stripe.Checkout.Session | null = null;
       try {
         existingSession =
@@ -596,11 +591,12 @@ export async function createCheckoutSession(
         );
       }
 
+      validateSessionAgainstBooking(existingSession, locked);
       if (
         existingSession.status === "open" &&
         existingSession.payment_status === "unpaid" &&
         existingSession.url &&
-        existingSession.metadata?.bookingId === bookingId
+        existingSession.metadata?.bookingId === bookingObjectId.toHexString()
       ) {
         await bookingsCollection().updateOne(
           { _id: bookingObjectId },
@@ -622,6 +618,11 @@ export async function createCheckoutSession(
           code: "BOOKING_ALREADY_PAID",
         });
       }
+      if (existingSession.status !== "expired") {
+        throw new ApiError(409, "Payment is still processing. Check your booking before retrying.", {
+          code: "PAYMENT_PROCESSING",
+        });
+      }
     }
 
     const clientBaseUrl = env.CLIENT_URL.replace(/\/+$/, "");
@@ -630,10 +631,12 @@ export async function createCheckoutSession(
     try {
       session = await stripeClient.checkout.sessions.create({
         mode: "payment",
+        integration_identifier: "ph0011",
         customer_email: String(booking.customerEmail),
-        client_reference_id: bookingId,
+        client_reference_id: bookingObjectId.toHexString(),
         metadata: {
-          bookingId,
+          userId: customer.id,
+          bookingId: bookingObjectId.toHexString(),
           customerEmail: String(booking.customerEmail),
         },
         line_items: [
@@ -650,8 +653,8 @@ export async function createCheckoutSession(
           },
         ],
         success_url: `${clientBaseUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${clientBaseUrl}/payment/cancel?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingId}`,
-      });
+        cancel_url: `${clientBaseUrl}/payment/cancel?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingObjectId.toHexString()}`,
+      }, { idempotencyKey: `fixmate:${bookingObjectId.toHexString()}:${previous}` });
     } catch (error) {
       throw mapStripeError(error, "Unable to create Stripe Checkout session");
     }
@@ -685,8 +688,8 @@ export async function createCheckoutSession(
       // Booking was paid or changed concurrently; expire the unused session.
       try {
         await stripeClient.checkout.sessions.expire?.(session.id);
-      } catch (expireError) {
-        console.error("[stripe] Failed to expire unused session", expireError);
+      } catch {
+        console.error("[stripe] Failed to expire unused session");
       }
       throw new ApiError(
         409,
@@ -763,7 +766,7 @@ export async function verifyCheckoutSession(
 
   validateSessionAgainstBooking(session, booking);
 
-  if (session.payment_status !== "paid") {
+  if (session.status !== "complete" || session.payment_status !== "paid") {
     return {
       sessionId: session.id,
       bookingId: bookingObjectId.toHexString(),
@@ -812,8 +815,8 @@ export async function handleStripeWebhook(
       signature,
       webhookSecret,
     );
-  } catch (error) {
-    console.error("[stripe] Webhook signature verification failed", error);
+  } catch {
+    console.error("[stripe] Webhook signature verification failed");
     throw new ApiError(400, "Invalid Stripe webhook signature", {
       code: "INVALID_WEBHOOK_SIGNATURE",
     });
@@ -825,7 +828,7 @@ export async function handleStripeWebhook(
   ) {
     const session = event.data.object as Stripe.Checkout.Session;
 
-    if (session.payment_status !== "paid") {
+    if (session.status !== "complete" || session.payment_status !== "paid") {
       return {
         received: true,
         type: event.type,
@@ -844,7 +847,7 @@ export async function handleStripeWebhook(
     };
   }
 
-  if (event.type === "checkout.session.expired") {
+  if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.id && session.metadata?.bookingId) {
       const bookingObjectId = toObjectId(session.metadata.bookingId);
@@ -856,6 +859,7 @@ export async function handleStripeWebhook(
             stripeCheckoutSessionId: session.id,
           },
           {
+            $set: { checkoutRetryAfterSession: session.id },
             $unset: {
               stripeCheckoutSessionId: "",
               stripeCheckoutUrl: "",

@@ -2,6 +2,28 @@
 
 Backend API for **FixMate** — Smart Device & Home Appliance Repair Service Platform.
 
+[Live FixMate](https://fixmate-client-jet-zeta.vercel.app) | [API health](https://fixmate-server-pxy3.onrender.com/api/health) | [Client source](https://github.com/tosamia/fixmate-client) | [Server source](https://github.com/tosamia/fixmate-server)
+
+## Features
+
+- Customers browse approved repairs, request a service, track progress, cancel eligible requests and pay after completion.
+- Technicians manage listings and availability, respond to assigned requests and record the final repair amount.
+- Administrators manage users, review services and monitor bookings, transactions and revenue.
+- Better Auth sessions protect role-specific dashboards. Stripe Checkout supports one-time test payments in USD.
+
+## Local setup
+
+Use Node.js 24 and npm. Run these commands from the repository root after cloning.
+
+Copy `.env.example` to `.env`. Set a private development MongoDB URI, use database `fixmate`, and generate separate random values of at least 32 characters each for `BETTER_AUTH_SECRET` and `JWT_SECRET`. Leave both seed flags disabled for normal use. Omit optional keys until testing the corresponding integrations.
+
+```sh
+npm ci
+npm run dev
+```
+
+Check [local health](http://localhost:5000/api/health). Run the [web client](https://github.com/tosamia/fixmate-client) on port 3000.
+
 ## Stack
 
 - Node.js (>=20.9; developed on Node 24) + Express 5 + TypeScript 5.9 (**ESM / NodeNext**)
@@ -59,7 +81,7 @@ In HTTPS deployments (`BETTER_AUTH_URL=https://...`) BetterAuth sets the session
 - `src/validation/` — reusable Zod schemas (common, user)
 - `src/constants/` — confirmed roles, job status pipeline, payment rule
 
-## Endpoints (Phase 2)
+## Endpoints
 
 ### BetterAuth (mounted before `express.json()` at `/api/auth/{*splat}`)
 - `POST /api/auth/sign-up/email` — register with `{ name, email, password, role? }`; role is limited to `customer` (default) or `technician`
@@ -83,6 +105,8 @@ Auth errors: `401 UNAUTHORIZED` (missing/invalid JWT or session), `403 FORBIDDEN
 
 ## Stripe Checkout (Test Mode Only)
 
+Run `npm run build` followed by `node --test tests/checkout.test.mjs` for an isolated checkout and signed webhook regression test.
+
 FixMate integrates Stripe Checkout in **test mode only**. No live-mode charges are supported, and no Stripe secret ever reaches the client.
 
 ### Setup
@@ -97,14 +121,14 @@ FixMate integrates Stripe Checkout in **test mode only**. No live-mode charges a
    stripe listen --forward-to localhost:5000/api/payments/webhook
    ```
 
-   For a deployed test environment, add a test-mode webhook endpoint pointing at `/api/payments/webhook` and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.expired`.
+   For a deployed test environment, add a test-mode webhook endpoint pointing at `/api/payments/webhook` and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`.
 4. Start the server (`npm run dev`) and client (`npm run dev`). Test card numbers from Stripe's test docs can be used on the hosted Checkout page. Automated tests use mocked Stripe clients and signed synthetic webhook events only.
 
 ### Payment Endpoints
 
-- `POST /api/payments/create-checkout-session` — authenticated **customer**, body `{ "bookingId": "<id>" }` only. The booking must belong to the caller, be `completed`, and be unpaid (`paymentStatus: "unpaid"`). The amount is always read from MongoDB `finalAmount` (never from the client), charged in USD cents, with `metadata.bookingId` / `metadata.customerEmail`. An existing open session is reused to prevent duplicate charges; concurrent requests are serialized with a short booking-level lock.
+- `POST /api/payments/create-checkout-session` — authenticated **customer**, body `{ "bookingId": "<id>" }` only. The booking must belong to the caller, be `completed`, and be unpaid (`paymentStatus: "unpaid"`). The amount is always read from MongoDB `finalAmount` (never from the client), charged in USD cents, with `metadata.bookingId`, `metadata.customerEmail`, `metadata.userId` and top-level `integration_identifier` set to `ph0011`. Stripe retries use a stable idempotency key per booking attempt. Pending payments block a new checkout until settlement or failure. An existing open session is reused to prevent duplicate charges; concurrent requests are serialized with a short booking-level lock.
 - `GET /api/payments/verify-session?session_id=<id>` — authenticated **customer** who owns the booking. Retrieves the session from Stripe, verifies booking/user/metadata ownership, currency and amount, and only marks the booking paid when Stripe reports `payment_status === "paid"`. Unpaid sessions return `paid: false` without changes.
-- `POST /api/payments/webhook` — raw-body route mounted **before** `express.json()`. Verifies `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. Handles `checkout.session.completed`, `checkout.session.async_payment_succeeded` (paid sessions only), and `checkout.session.expired` (clears stored checkout fields). Fulfillment is idempotent and concurrency-safe: unique indexes on `payments.bookingId` and `payments.stripeSessionId`, and retries repair a partial failure where a payment exists but the booking is still unpaid.
+- `POST /api/payments/webhook` — raw-body route mounted **before** `express.json()`. Verifies `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. Handles `checkout.session.completed`, `checkout.session.async_payment_succeeded` (paid sessions only), `checkout.session.async_payment_failed` and `checkout.session.expired` (clears stored checkout fields). Fulfillment is idempotent and concurrency-safe: unique indexes on `payments.bookingId` and `payments.stripeSessionId`, and retries repair a partial failure where a payment exists but the booking is still unpaid.
 
 ### Payment Record Fields
 
@@ -170,8 +194,8 @@ Security notes:
 Target topology:
 
 - **Database:** MongoDB Atlas (`MONGODB_URI` with `mongodb+srv://`).
-- **API:** Render Web Service running `fixmate-server` (`https://<render-service>.onrender.com`).
-- **Frontend:** Vercel Next.js project running `fixmate-client` (`https://<vercel-project>.vercel.app` or a custom domain).
+- **API:** Render Web Service running `fixmate-server` (`https://fixmate-server-pxy3.onrender.com`).
+- **Frontend:** Vercel Next.js project running `fixmate-client` (`https://fixmate-client-jet-zeta.vercel.app` or a custom domain).
 
 Nothing is deployed automatically by these files. Do not push or trigger a deploy until intended.
 
@@ -211,8 +235,8 @@ Render environment variables (exact names):
 | `MONGODB_URI` | Atlas SRV URI (secret; set in Render only) |
 | `BETTER_AUTH_SECRET` | Unique random value, min 32 chars (Render can generate it) |
 | `JWT_SECRET` | Separate unique random value, min 32 chars (Render can generate it) |
-| `BETTER_AUTH_URL` | `https://<render-service>.onrender.com` (exact API origin, no `/api`, no trailing slash) |
-| `CLIENT_URL` | `https://<vercel-project>.vercel.app` or chosen client origin (exact, no trailing slash) |
+| `BETTER_AUTH_URL` | `https://fixmate-server-pxy3.onrender.com` (exact API origin, no `/api`, no trailing slash) |
+| `CLIENT_URL` | `https://fixmate-client-jet-zeta.vercel.app` or chosen client origin (exact, no trailing slash) |
 | `IMGBB_API_KEY` | Optional; set to enable real service/profile image uploads |
 | `STRIPE_SECRET_KEY` | Optional; **test-mode** `sk_test_...` only |
 | `STRIPE_WEBHOOK_SECRET` | Optional; test-mode webhook signing secret `whsec_...` |
@@ -244,8 +268,8 @@ Vercel environment variables (exact names, scope **Production**; add **Preview**
 
 | Variable | Value |
 | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `https://<render-service>.onrender.com/api` |
-| `NEXT_PUBLIC_BETTER_AUTH_URL` | `https://<render-service>.onrender.com` (API origin, no `/api`) |
+| `NEXT_PUBLIC_API_URL` | `https://fixmate-server-pxy3.onrender.com/api` |
+| `NEXT_PUBLIC_BETTER_AUTH_URL` | `https://fixmate-server-pxy3.onrender.com` (API origin, no `/api`) |
 
 `NEXT_PUBLIC_*` variables are inlined at build time: set them before building and redeploy after any change. Do not put any server secret in Vercel `NEXT_PUBLIC_*` variables.
 
@@ -256,14 +280,14 @@ Vercel environment variables (exact names, scope **Production**; add **Preview**
 3. Create the Vercel project with the two `NEXT_PUBLIC_*` variables pointing at the Render URL.
 4. Update Render `CLIENT_URL` to the exact Vercel production origin and redeploy Render. Update Vercel variables if the Render URL changed and redeploy Vercel.
 5. Verify:
-   - `GET https://<render-service>.onrender.com/api/health` returns `200` with `"database":"connected"`.
+   - `GET https://fixmate-server-pxy3.onrender.com/api/health` returns `200` with `"database":"connected"`.
    - An unknown API path returns JSON `404`.
    - Sign in through the Vercel site; in browser devtools the `POST /api/auth/sign-in/email` response sets `__Secure-better-auth.session_token` with `HttpOnly; Secure; SameSite=None`.
    - Reload a private route such as `/dashboard/customer` and confirm the session persists.
    - Confirm the Vercel Preview URL is not used for auth unless its origin is explicitly trusted in Render `CLIENT_URL`.
 6. **Stripe webhook (test mode only):** in the Stripe Dashboard create a test-mode webhook endpoint:
-   - URL: `https://<render-service>.onrender.com/api/payments/webhook`
-   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`
+   - URL: `https://fixmate-server-pxy3.onrender.com/api/payments/webhook`
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`
    - Put its signing secret in Render as `STRIPE_WEBHOOK_SECRET`, plus a test-mode `STRIPE_SECRET_KEY` (`sk_test_...`).
    - The webhook route is mounted before `express.json()` with `express.raw()` so signature verification uses the exact raw body. Live keys are deliberately rejected.
 
@@ -285,9 +309,9 @@ every startup. No seed endpoint is exposed.
 The standalone compiled command remains `npm run seed:prod`. It also requires
 the demo password and explicit production permission.
 
-### Blocker / residual-risk checklist
+### Deployment checks
 
-- [ ] No actual Render/Vercel/Atlas deployment or GitHub push has been performed yet.
+- [ ] Check the deployed API health and database status after each push.
 - [ ] Real Stripe test-mode Checkout + webhook delivery and a real ImgBB upload remain unverified until valid user-supplied test keys are provided.
 - [ ] Vercel/Render default domains (`*.vercel.app` and `*.onrender.com`) are different sites, so browsers with strict third-party-cookie blocking (notably Safari ITP) may reject the `SameSite=None` session cookie. For reliable production auth, use custom domains under one registrable domain (for example `app.example.com` + `api.example.com`) and set `CLIENT_URL` / `BETTER_AUTH_URL` / `NEXT_PUBLIC_*` to those origins.
 - [ ] `CLIENT_URL` must be updated if using a custom domain or a Vercel Preview URL; only one exact origin is trusted.

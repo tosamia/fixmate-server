@@ -95,6 +95,7 @@ export interface BookingDocument {
   stripeCheckoutUrl?: string;
   stripeCheckoutExpiresAt?: Date;
   checkoutLockedUntil?: Date;
+  checkoutRetryAfterSession?: string;
   currency: "USD";
   createdAt: Date;
   updatedAt: Date;
