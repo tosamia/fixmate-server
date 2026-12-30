@@ -139,12 +139,8 @@ BetterAuth's own auth collections (`session`, `account`, `verification`) are man
 The seed script creates a realistic, idempotent demo dataset without resetting or deleting existing data. Every seeded document has a stable natural key (`email` for users, `seedKey` for services/bookings), so re-running the script leaves existing records unchanged.
 
 ```bash
-# Ensure server environment variables are set (see .env.example), then:
+# Supply SEED_DEMO_PASSWORD privately through the environment before running.
 npm run seed
-
-# Optional: choose a different demo password before the first run
-# PowerShell: $env:SEED_DEMO_PASSWORD='Your-Demo-Pass#123'
-# bash:       SEED_DEMO_PASSWORD='Your-Demo-Pass#123' npm run seed
 ```
 
 What is seeded:
@@ -157,17 +153,17 @@ Demo sign-in accounts (local/demo use only):
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Admin | `admin@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
-| Technician | `daniel.tech@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
-| Technician | `priya.tech@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
-| Customer | `jordan.customer@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
-| Customer | `sofia.customer@fixmate.demo` | `FixMateDemo#2026` (or `SEED_DEMO_PASSWORD`) |
+| Admin | `admin@fixmate.demo` | `<SEED_DEMO_PASSWORD>` |
+| Technician | `daniel.tech@fixmate.demo` | `<SEED_DEMO_PASSWORD>` |
+| Technician | `priya.tech@fixmate.demo` | `<SEED_DEMO_PASSWORD>` |
+| Customer | `jordan.customer@fixmate.demo` | `<SEED_DEMO_PASSWORD>` |
+| Customer | `sofia.customer@fixmate.demo` | `<SEED_DEMO_PASSWORD>` |
 
 Security notes:
 - Demo credentials are documented here only for local/testing use. Never reuse them for a real production deployment.
-- `SEED_DEMO_PASSWORD` is read only from the process environment; no `.env` file is written by the seed script.
+- `SEED_DEMO_PASSWORD` is required for every seed run (16-128 characters including uppercase, lowercase, a digit and a symbol). Generate a unique random value and inject it privately through the environment; no `.env` file is written by the seed script.
 - Running the seed with `NODE_ENV=production` is refused unless `SEED_ALLOW_PRODUCTION=true` is explicitly set for an intentional demo environment.
-- Existing users/accounts are not overwritten on re-run. If a demo password was changed in the app, delete/update that demo account intentionally or use a fresh database; the seed will not reset passwords.
+- Existing users/accounts are not overwritten on re-run. The former default is publicly known. Never use it for production accounts or expose a database seeded with it. Use a fresh isolated database for hosted demos.
 
 ## Production Deployment: MongoDB Atlas + Render + Vercel
 
@@ -276,11 +272,11 @@ Vercel environment variables (exact names, scope **Production**; add **Preview**
 The compiled seed command is `npm run seed:prod` (`node dist/scripts/seed.js`). It is idempotent and non-destructive, but it writes demo users/data. Do **not** run it against a real production database. For an intentional hosted demo, run it from the Render Shell after a successful build:
 
 ```bash
-SEED_ALLOW_PRODUCTION=true SEED_DEMO_PASSWORD='<strong-demo-password>' npm run seed:prod
+SEED_ALLOW_PRODUCTION=true npm run seed:prod
 ```
 
 - `NODE_ENV=production` is set on Render, so the seed refuses to run unless `SEED_ALLOW_PRODUCTION=true` is supplied for that one command.
-- A custom `SEED_DEMO_PASSWORD` is used for hashing but is not printed in logs; the seed only prints a reminder that it was supplied.
+- A custom `SEED_DEMO_PASSWORD` is used for hashing but is not printed in logs; errors also omit database details.
 - Record the demo accounts privately (password manager); do not publish the custom password in the repository.
 - No payment records are seeded; only verified Stripe Checkout fulfillment can create paid transactions.
 

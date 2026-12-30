@@ -35,7 +35,6 @@ import { ensurePaymentIndexes } from "../services/payment.service.js";
  *   booking is provided for testing the real Stripe test-mode flow.
  */
 
-const DEFAULT_DEMO_PASSWORD = "FixMateDemo#2026";
 
 const DEMO_USERS: ReadonlyArray<{
   key: string;
@@ -567,15 +566,23 @@ function addUtcDays(base: Date, days: number): Date {
   return copy;
 }
 
+class SeedConfigurationError extends Error {}
+
 function resolveDemoPassword(): string {
-  const raw = process.env.SEED_DEMO_PASSWORD;
-  const password =
-    typeof raw === "string" && raw.trim().length > 0
-      ? raw
-      : DEFAULT_DEMO_PASSWORD;
-  if (password.length < 8 || password.length > 128) {
-    throw new Error(
-      "SEED_DEMO_PASSWORD must be between 8 and 128 characters (BetterAuth policy).",
+  const password = process.env.SEED_DEMO_PASSWORD;
+  if (!password?.trim()) {
+    throw new SeedConfigurationError("SEED_DEMO_PASSWORD is required.");
+  }
+  if (
+    password.trim().length < 16 ||
+    password.length > 128 ||
+    !/[a-z]/.test(password) ||
+    !/[A-Z]/.test(password) ||
+    !/[0-9]/.test(password) ||
+    !/[^A-Za-z0-9\s]/.test(password)
+  ) {
+    throw new SeedConfigurationError(
+      "SEED_DEMO_PASSWORD must be 16-128 characters with uppercase, lowercase, a number and a symbol.",
     );
   }
   return password;
@@ -816,15 +823,14 @@ async function seedBookings(
 
 async function run(): Promise<void> {
   if (env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "true") {
-    throw new Error(
+    throw new SeedConfigurationError(
       "Refusing to seed demo data with NODE_ENV=production. Set SEED_ALLOW_PRODUCTION=true only for an intentional demo environment.",
     );
   }
 
   const password = resolveDemoPassword();
-  const usingDefaultPassword = !process.env.SEED_DEMO_PASSWORD?.trim();
 
-  console.log(`[seed] Connecting to database "${env.DB_NAME}"...`);
+  console.log("[seed] Connecting to database...");
   await connectDatabase();
   const db = getDb();
 
@@ -867,29 +873,16 @@ async function run(): Promise<void> {
   console.log(
     "  payments: intentionally not seeded (only verified Stripe Checkout can create payments)",
   );
-  console.log("");
-  console.log("[seed] Demo sign-in accounts (local/demo use only):");
-  const passwordHint = usingDefaultPassword
-    ? DEFAULT_DEMO_PASSWORD
-    : "(the value of SEED_DEMO_PASSWORD)";
-  for (const user of DEMO_USERS) {
-    console.log(`  ${user.role.padEnd(10)} ${user.email}  /  ${passwordHint}`);
-  }
-  console.log(
-    usingDefaultPassword
-      ? "  Set SEED_DEMO_PASSWORD before the first seed run to choose a different password."
-      : "  Custom demo password supplied via SEED_DEMO_PASSWORD (not printed).",
-  );
 }
 
 run()
+  .finally(() => closeDatabase())
   .catch((error: unknown) => {
+    // Driver errors may contain connection details or credential documents.
     console.error(
-      "[seed] Failed:",
-      error instanceof Error ? error.message : error,
+      error instanceof SeedConfigurationError
+        ? error.message
+        : "[seed] Failed. Check database connectivity and seed configuration.",
     );
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    await closeDatabase();
   });
