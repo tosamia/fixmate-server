@@ -51,21 +51,25 @@ test("checkout retries, delayed settlement, ownership and duplicate delivery", a
       assert.equal(params.metadata.userId, customer.id);
       keys.push(options.idempotencyKey);
       session = {
-        ...params, id: "session_" + keys.length, url: "https://example.invalid",
+        ...params, livemode: false, id: "session_" + keys.length, url: "https://example.invalid",
         status: "open", payment_status: "unpaid", amount_total: 4500, currency: "usd",
       };
       return session;
     },
   } } };
   const checkout = () => createCheckoutSession(customer, id, stripe);
-  const webhook = (type) => {
-    const payload = JSON.stringify({ type, data: { object: session } });
+  const webhook = (type, livemode = false) => {
+    const payload = JSON.stringify({ type, livemode, data: { object: session } });
     const signature = Stripe.webhooks.generateTestHeaderString({
       payload, secret: process.env.STRIPE_WEBHOOK_SECRET,
     });
     return handleStripeWebhook(Buffer.from(payload), signature);
   };
+  const other = { id: new ObjectId().toString() };
+  await assert.rejects(createCheckoutSession(other, id, stripe), { statusCode: 403 });
+  assert.equal(keys.length, 0);
   await checkout();
+  await assert.rejects(verifyCheckoutSession(other, session.id, stripe), { statusCode: 403 });
   assert.equal((await checkout()).reused, true);
   delete booking.stripeCheckoutSessionId; // Simulate losing the first DB acknowledgement.
   await checkout();
@@ -81,6 +85,13 @@ test("checkout retries, delayed settlement, ownership and duplicate delivery", a
   session.payment_status = "paid";
   assert.equal((await verify()).paid, false);
   session.status = "complete";
+  await assert.rejects(webhook("checkout.session.completed", true), { code: "INVALID_WEBHOOK_MODE" });
+  session.livemode = true;
+  await assert.rejects(verify, { code: "INVALID_CHECKOUT_MODE" });
+  session.livemode = false;
+  session.mode = "subscription";
+  await assert.rejects(verify, { code: "INVALID_CHECKOUT_MODE" });
+  session.mode = "payment";
   session.metadata.userId = "other";
   await assert.rejects(verify, { statusCode: 403 });
   session.metadata.userId = customer.id;
@@ -90,6 +101,8 @@ test("checkout retries, delayed settlement, ownership and duplicate delivery", a
   assert.equal(payments.length, 0);
   assert.equal((await verify()).paid, true);
   await webhook("checkout.session.completed");
+  await webhook("checkout.session.async_payment_succeeded");
+  await assert.rejects(checkout, { code: "BOOKING_ALREADY_PAID" });
   assert.equal(payments.length, 1);
   assert.equal(booking.paymentStatus, "paid");
 });

@@ -249,10 +249,19 @@ async function markBookingPaid(bookingObjectId: ObjectId): Promise<Document> {
   return updated;
 }
 
+function requireSandboxPayment(session: Stripe.Checkout.Session): void {
+  if (session.livemode !== false || session.mode !== "payment") {
+    throw new ApiError(400, "Expected a test-mode one-time Checkout session", {
+      code: "INVALID_CHECKOUT_MODE",
+    });
+  }
+}
+
 function validateSessionAgainstBooking(
   session: Stripe.Checkout.Session,
   booking: Document,
 ): { bookingId: string; finalAmount: number } {
+  requireSandboxPayment(session);
   const bookingId = String(booking._id);
   const metadataBookingId = session.metadata?.bookingId;
   const metadataEmail = session.metadata?.customerEmail;
@@ -659,6 +668,7 @@ export async function createCheckoutSession(
       throw mapStripeError(error, "Unable to create Stripe Checkout session");
     }
 
+    requireSandboxPayment(session);
     if (!session.id || !session.url) {
       throw new ApiError(
         502,
@@ -822,6 +832,12 @@ export async function handleStripeWebhook(
     });
   }
 
+  if (event.livemode !== false) {
+    throw new ApiError(400, "Expected a test-mode webhook", {
+      code: "INVALID_WEBHOOK_MODE",
+    });
+  }
+
   if (
     event.type === "checkout.session.completed" ||
     event.type === "checkout.session.async_payment_succeeded"
@@ -849,6 +865,7 @@ export async function handleStripeWebhook(
 
   if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
     const session = event.data.object as Stripe.Checkout.Session;
+    requireSandboxPayment(session);
     if (session.id && session.metadata?.bookingId) {
       const bookingObjectId = toObjectId(session.metadata.bookingId);
       if (bookingObjectId) {

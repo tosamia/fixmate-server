@@ -4,6 +4,12 @@ Backend API for **FixMate** — Smart Device & Home Appliance Repair Service Pla
 
 [Live FixMate](https://fixmate-client-jet-zeta.vercel.app) | [API health](https://fixmate-server-pxy3.onrender.com/api/health) | [Client source](https://github.com/tosamia/fixmate-client) | [Server source](https://github.com/tosamia/fixmate-server)
 
+## Public preview
+
+[Browse repairs](https://fixmate-client-jet-zeta.vercel.app/services) | [About FixMate](https://fixmate-client-jet-zeta.vercel.app/about) | [Sign in](https://fixmate-client-jet-zeta.vercel.app/sign-in)
+
+No account is needed to browse. The deployed demo credentials are unavailable. Authenticated dashboard checks and an end-to-end Stripe sandbox transaction remain unverified.
+
 ## Features
 
 - Customers browse approved repairs, request a service, track progress, cancel eligible requests and pay after completion.
@@ -107,11 +113,13 @@ Auth errors: `401 UNAUTHORIZED` (missing/invalid JWT or session), `403 FORBIDDEN
 
 Run `npm run build` followed by `node --test tests/checkout.test.mjs` for an isolated checkout and signed webhook regression test.
 
-FixMate integrates Stripe Checkout in **test mode only**. No live-mode charges are supported, and no Stripe secret ever reaches the client.
+FixMate integrates Stripe Checkout in **test mode only**. The API rejects live-mode webhook events and accepts only one-time test Checkout sessions for payment fulfillment. Keep Stripe secrets on the server.
 
 ### Setup
 
-1. Create/use a Stripe account in **test mode** and copy the test secret key (`sk_test_...`) into `fixmate-server/.env` as `STRIPE_SECRET_KEY`.
+The deployed webhook URL is `https://fixmate-server-pxy3.onrender.com/api/payments/webhook`. Use the signing secret for that specific sandbox endpoint.
+
+1. Use an authorized Stripe account in **test mode** and copy the test secret key (`sk_test_...`) into `fixmate-server/.env` as `STRIPE_SECRET_KEY`.
 2. Ensure `CLIENT_URL` matches the running Next.js client (default `http://localhost:3000`). Stripe redirects back to:
    - Success: `${CLIENT_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`
    - Cancel: `${CLIENT_URL}/payment/cancel?session_id={CHECKOUT_SESSION_ID}&booking_id=<bookingId>`
