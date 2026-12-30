@@ -269,16 +269,21 @@ Vercel environment variables (exact names, scope **Production**; add **Preview**
 
 ### 5. Production seed (demo environments only)
 
-The compiled seed command is `npm run seed:prod` (`node dist/scripts/seed.js`). It is idempotent and non-destructive, but it writes demo users/data. Do **not** run it against a real production database. For an intentional hosted demo, run it from the Render Shell after a successful build:
+Use an isolated hosted demo database. Keep the Render start command as `npm start`.
+For one startup, set `NODE_ENV=production`, `DB_NAME=fixmate`, `SEED_ON_STARTUP=true`
+and `SEED_ALLOW_PRODUCTION=true`. Keep the existing FixMate Atlas SRV URI with
+an empty path or `/fixmate`. Set `SEED_DEMO_PASSWORD` privately in Render using
+a new 16-128 character value containing uppercase, lowercase, a digit and a symbol.
 
-```bash
-SEED_ALLOW_PRODUCTION=true npm run seed:prod
-```
+The API waits for the seed to verify 5 demo users, 19 services and 8 bookings by
+email or seed key. An enabled run fails startup on invalid settings, errors or
+missing/duplicate records. Existing records and passwords are preserved.
+After `[seed] Demo records verified.`, remove all three `SEED_*` variables and
+restart. Leaving them enabled repeats the checks and fills missing records on
+every startup. No seed endpoint is exposed.
 
-- `NODE_ENV=production` is set on Render, so the seed refuses to run unless `SEED_ALLOW_PRODUCTION=true` is supplied for that one command.
-- A custom `SEED_DEMO_PASSWORD` is used for hashing but is not printed in logs; errors also omit database details.
-- Record the demo accounts privately (password manager); do not publish the custom password in the repository.
-- No payment records are seeded; only verified Stripe Checkout fulfillment can create paid transactions.
+The standalone compiled command remains `npm run seed:prod`. It also requires
+the demo password and explicit production permission.
 
 ### Blocker / residual-risk checklist
 

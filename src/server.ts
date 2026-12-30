@@ -5,25 +5,29 @@ import { closeDatabase, connectDatabase } from "./database/mongodb.js";
 import { ensurePaymentIndexes } from "./services/payment.service.js";
 
 async function bootstrap(): Promise<void> {
-  try {
-    await connectDatabase();
-    console.log(`[database] Connected to MongoDB database "${env.DB_NAME}"`);
-    try {
-      await ensurePaymentIndexes();
-    } catch (indexError) {
-      console.warn(
-        "[database] Could not ensure payment indexes at startup:",
-        indexError instanceof Error ? indexError.message : indexError,
-      );
+  if (process.env.SEED_ON_STARTUP === "true") {
+    if (env.NODE_ENV !== "production" || process.env.SEED_ALLOW_PRODUCTION !== "true") {
+      console.error("[seed] Startup requires production mode and SEED_ALLOW_PRODUCTION=true.");
+      process.exit(1);
     }
-  } catch (error) {
-    if (env.NODE_ENV === "production") {
+    const target = new URL(env.MONGODB_URI);
+    if (
+      target.protocol !== "mongodb+srv:" ||
+      target.hostname !== "socialservenew.66dxqld.mongodb.net" ||
+      !["", "/", "/fixmate"].includes(target.pathname)
+    ) {
+      console.error("[seed] Expected the FixMate Atlas SRV URI with an empty or /fixmate path.");
+      process.exit(1);
+    }
+    const { runSeed, reportSeedError } = await import("./scripts/seed.js");
+    try {
+      await runSeed();
+    } catch (error) {
+      reportSeedError(error);
       throw error;
     }
-    console.warn(
-      "[database] Initial MongoDB connection failed. Starting server in degraded mode; /api/health will report database: disconnected.",
-      error instanceof Error ? error.message : error,
-    );
+  } else {
+    await initializeDatabase();
   }
 
   const app = createApp();
@@ -67,7 +71,34 @@ async function bootstrap(): Promise<void> {
   });
 }
 
+async function initializeDatabase(): Promise<void> {
+  try {
+    await connectDatabase();
+    console.log(`[database] Connected to MongoDB database "${env.DB_NAME}"`);
+    try {
+      await ensurePaymentIndexes();
+    } catch (indexError) {
+      console.warn(
+        "[database] Could not ensure payment indexes at startup:",
+        indexError instanceof Error ? indexError.message : indexError,
+      );
+    }
+  } catch (error) {
+    if (env.NODE_ENV === "production") {
+      throw error;
+    }
+    console.warn(
+      "[database] Initial MongoDB connection failed. Starting server in degraded mode; /api/health will report database: disconnected.",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
 bootstrap().catch((error) => {
-  console.error("[server] Fatal startup error:", error);
+  if (process.env.SEED_ON_STARTUP === "true") {
+    console.error("[server] Startup seeding failed. API not started.");
+  } else {
+    console.error("[server] Fatal startup error:", error);
+  }
   process.exit(1);
 });

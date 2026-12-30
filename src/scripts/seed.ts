@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { hashPassword } from "better-auth/crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { env } from "../config/env.js";
@@ -15,7 +16,6 @@ import { APP_COLLECTIONS } from "../database/collections.js";
 import {
   closeDatabase,
   connectDatabase,
-  getDb,
 } from "../database/mongodb.js";
 import { ensureBookingIndexes } from "../services/booking.service.js";
 import { ensurePaymentIndexes } from "../services/payment.service.js";
@@ -674,7 +674,7 @@ async function seedUsers(
       : accountCreated
         ? "existing user, credential account created"
         : "exists (unchanged)";
-    console.log(`  user ${demo.email} [${demo.role}] -> ${action}`);
+    console.log(`  user ${index + 1} [${demo.role}] -> ${action}`);
   }
 
   return refs;
@@ -821,7 +821,12 @@ async function seedBookings(
   }
 }
 
-async function run(): Promise<void> {
+let seedStage = "connect";
+
+export async function runSeed(): Promise<void> {
+  if (env.DB_NAME !== "fixmate") {
+    throw new SeedConfigurationError("Seeding requires DB_NAME=fixmate.");
+  }
   if (env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "true") {
     throw new SeedConfigurationError(
       "Refusing to seed demo data with NODE_ENV=production. Set SEED_ALLOW_PRODUCTION=true only for an intentional demo environment.",
@@ -831,58 +836,60 @@ async function run(): Promise<void> {
   const password = resolveDemoPassword();
 
   console.log("[seed] Connecting to database...");
-  await connectDatabase();
-  const db = getDb();
+  const db = await connectDatabase();
+  if (db.databaseName !== "fixmate") throw new SeedConfigurationError("Unexpected seed database.");
 
   console.log("[seed] Ensuring booking and payment indexes...");
+  seedStage = "indexes";
   await ensureBookingIndexes();
   await ensurePaymentIndexes();
 
   console.log("[seed] Seeding demo users (BetterAuth-compatible)...");
+  seedStage = "users";
   const users = await seedUsers(db, password);
 
   console.log("[seed] Seeding demo services...");
+  seedStage = "services";
   const services = await seedServices(db, users);
 
   console.log("[seed] Seeding demo bookings...");
+  seedStage = "bookings";
   await seedBookings(db, users, services);
 
-  const [totalUsers, totalServices, approvedServices, pendingServices, rejectedServices, totalBookings] =
-    await Promise.all([
-      db.collection(APP_COLLECTIONS.USER).countDocuments({}),
-      db.collection(APP_COLLECTIONS.SERVICES).countDocuments({}),
-      db
-        .collection(APP_COLLECTIONS.SERVICES)
-        .countDocuments({ approvalStatus: "approved", isAvailable: true }),
-      db
-        .collection(APP_COLLECTIONS.SERVICES)
-        .countDocuments({ approvalStatus: "pending" }),
-      db
-        .collection(APP_COLLECTIONS.SERVICES)
-        .countDocuments({ approvalStatus: "rejected" }),
-      db.collection(APP_COLLECTIONS.BOOKINGS).countDocuments({}),
-    ]);
-
-  console.log("");
-  console.log("[seed] Done. Database totals:");
-  console.log(`  users: ${totalUsers}`);
-  console.log(
-    `  services: ${totalServices} (approved+available: ${approvedServices}, pending: ${pendingServices}, rejected: ${rejectedServices})`,
-  );
-  console.log(`  bookings: ${totalBookings}`);
-  console.log(
-    "  payments: intentionally not seeded (only verified Stripe Checkout can create payments)",
-  );
+  seedStage = "counts";
+  const expected = [
+    [APP_COLLECTIONS.USER, "email", DEMO_USERS.map((user) => user.email)],
+    [APP_COLLECTIONS.SERVICES, "seedKey", SEED_SERVICES.map((service) => service.seedKey)],
+    [APP_COLLECTIONS.BOOKINGS, "seedKey", SEED_BOOKINGS.map((booking) => booking.seedKey)],
+  ] as const;
+  for (const [collection, field, keys] of expected) {
+    const records = await db.collection(collection)
+      .find({ [field]: { $in: keys } }, { projection: { [field]: 1 } })
+      .toArray();
+    const unique = new Set(records.map((record) => record[field]));
+    console.log(`[seed] ${collection}: ${unique.size}/${keys.length}`);
+    if (records.length !== keys.length || unique.size !== keys.length) {
+      throw new Error("Missing or duplicate demo records.");
+    }
+  }
+  console.log("[seed] Demo records verified.");
 }
 
-run()
-  .finally(() => closeDatabase())
-  .catch((error: unknown) => {
-    // Driver errors may contain connection details or credential documents.
-    console.error(
-      error instanceof SeedConfigurationError
-        ? error.message
-        : "[seed] Failed. Check database connectivity and seed configuration.",
-    );
-    process.exitCode = 1;
-  });
+export function reportSeedError(error: unknown): void {
+  if (error instanceof SeedConfigurationError) {
+    console.error("[seed]", error.message);
+    return;
+  }
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  console.error("SEED_ERROR", seedStage, Number.isInteger(code) ? code : "unknown");
+}
+
+// Only the standalone CLI owns the database connection.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runSeed()
+    .finally(() => closeDatabase())
+    .catch((error: unknown) => {
+      reportSeedError(error);
+      process.exitCode = 1;
+    });
+}
